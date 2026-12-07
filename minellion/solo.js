@@ -1,4 +1,3 @@
-/* Single-player mirror: send the removed routes back to the dig. */
 (() => {
   const prefix = "";
   let p = location.pathname;
