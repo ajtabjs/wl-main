@@ -21,6 +21,14 @@ Open `/krillion/` (not the bare root).
   tier (plankton → one in a krillion)
 - the spread / result screen, depth and best-score tracking (localStorage)
 
+## Pinned CDN base
+
+Every page carries
+`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@cd51427371528266d4e25c23a4a85a67a60fcadf/krillion-unlimited/">`.
+The full commit hash pins the mirror to an immutable jsDelivr snapshot.
+Root-relative URLs still load from the host, so the offline copy keeps
+working; relative URLs resolve against the pinned CDN.
+
 ## What does not
 
 - multiplayer rooms, duels, Krillocity, the shop and account features

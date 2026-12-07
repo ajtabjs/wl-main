@@ -30,6 +30,14 @@ routes (`/party`, `/friends`, `/unlimited`, `/d/...`) redirect to the dig.
 `solo.css` and `solo.js` do the stripping; delete both to bring the full site
 back.
 
+## Pinned CDN base
+
+Every page carries
+`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@cd51427371528266d4e25c23a4a85a67a60fcadf/minellion/">`.
+The full commit hash pins the mirror to an immutable jsDelivr snapshot.
+Root-relative URLs still load from the host, so the offline copy keeps
+working; relative URLs resolve against the pinned CDN.
+
 ## What does not
 
 - accounts, sign-in, leaderboards, friends, parties, challenges
