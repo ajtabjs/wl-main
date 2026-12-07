@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en" data-i18n>
+<head><link rel="stylesheet" href="/solo.css"><script src="/solo.js"></script><script src="/offline.js"></script><script type="importmap">{"imports":{"/ads.js":"/ads.js?v=6k4-mxb3zxzs","/analytics.js":"/analytics.js?v=1sg-mxb3zxzs","/app.js":"/app.js?v=1hj3-mxcs4ans","/arenas.js":"/arenas.js?v=dy-mwpxyh20","/badges.js":"/badges.js?v=11z-mwr32xco","/cookies.js":"/cookies.js?v=7r-mwu09gxs","/heads.js":"/heads.js?v=1hz-mx9xu6c0","/helmet-draw.js":"/helmet-draw.js?v=2fj-mx9xu6c0","/helmets.js":"/helmets.js?v=xa-mx9xu6c0","/holdout.js":"/holdout.js?v=5c-mx3477vs","/i18n-core.js":"/i18n-core.js?v=1xt-mwr60mwo","/i18n.js":"/i18n.js?v=3al-mwui8zw8","/icons.js":"/icons.js?v=382-mxb6enwo","/install.js":"/install.js?v=u8-mx3477vs","/inventory.js":"/inventory.js?v=fn-mw8s1ao0","/mobs.js":"/mobs.js?v=6ii-mx9xu6c0","/models.js":"/models.js?v=41l-mx9xu6c0","/nav.js":"/nav.js?v=5bf-mx9xu6c0","/party-mob.js":"/party-mob.js?v=ss-mx9xwvk0","/party.js":"/party.js?v=1o4o-mxb3zxzs","/pickname.js":"/pickname.js?v=tv-mwut3phc","/reminders.js":"/reminders.js?v=223-mx3477vs","/runner.js":"/runner.js?v=fjm-mxb6enwo","/scale.js":"/scale.js?v=rg-mxb3zxzs","/season.js":"/season.js?v=l2-mx9xu73s","/sfx.js":"/sfx.js?v=2jl-mx9xu73s","/slider.js":"/slider.js?v=jp-mwr347nc","/soundprefs.js":"/soundprefs.js?v=kw-mwjxe42o","/streak.js":"/streak.js?v=4i-mwrpw32w","/sw.js":"/sw.js?v=vm-mwubhbio","/terrain.js":"/terrain.js?v=21s-mwrm2fu0","/visits.js":"/visits.js?v=1jf-mx34dvuo","/whatsnew.js":"/whatsnew.js?v=5e-mxa03mfk","/world.js":"/world.js?v=f3v-mxb6enwo","/lang/en.js":"/lang/en.js?v=ruq-mxcs4ans"}}</script>
+  <script type="application/json" id="langs">{"de":{"ui":"/lang/de.json?v=ygg-mxcs4ans","names":"/lang/names/de.json?v=2x0y-mx9p2v94"},"es":{"ui":"/lang/es.json?v=ybp-mxcs4ans","names":"/lang/names/es.json?v=3018-mx9p2w0w"},"fr":{"ui":"/lang/fr.json?v=yhg-mxcs4ans","names":"/lang/names/fr.json?v=320c-mx9p2w0w"},"nl":{"ui":"/lang/nl.json?v=x0x-mxcs4ans","names":"/lang/names/nl.json?v=2waz-mx9p2xkg"},"pl":{"ui":"/lang/pl.json?v=yns-mxcs4ans","names":"/lang/names/pl.json?v=31kd-mx9p2yc8"},"pt":{"ui":"/lang/pt.json?v=xss-mxcs4ans","names":"/lang/names/pt.json?v=2zl9-mx9p2yc8"},"ru":{"ui":"/lang/ru.json?v=1atd-mxcs4ans","names":"/lang/names/ru.json?v=4795-mx9p2yc8"},"sv":{"ui":"/lang/sv.json?v=wtb-mxcs4ans","names":"/lang/names/sv.json?v=2twd-mx9p2yc8"},"tr":{"ui":"/lang/tr.json?v=x7e-mxcs4ans","names":"/lang/names/tr.json?v=319r-mx9p2z40"}}</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="darkreader-lock">
+  <title>Potato Party (formerly Creeper Party): Minellion with friends</title>
+  <meta name="description" content="Potato Party (formerly Creeper Party): pass the snowman round the ring. Name something that fits before it blows up on you.">
+  <link rel="canonical" href="/party">
+  <meta property="og:site_name" content="Minellion">
+  <meta property="og:url" content="/party">
+  <meta property="og:title" content="Potato Party on Minellion">
+  <meta property="og:description" content="Pass the snowman round the ring. Name something that fits before it blows up on you.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/og.png">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Minellion">
+  <link rel="preload" href="/fonts/minellion-pixel.ttf?v=2" as="font" type="font/ttf" crossorigin>
+  <script src="/season.js?v=l2-mx9xu73s"></script>
+  <link rel="stylesheet" href="/style.css?v=ye6-mxb6enwo">
+  <link rel="stylesheet" href="/models.css?v=ch-mx9xu6c0">
+  <link rel="stylesheet" href="/party.css?v=hh7-mxb6enwo">
+</head>
+<body class="party">
+  <div id="adBand" aria-hidden="true"></div>
+  <div id="ui">
+    <section id="menu" class="screen" hidden aria-labelledby="menuTitle">
+      <header class="screen-head"><h1 id="menuTitle" data-t="title.party">Potato Party</h1></header>
+      <div class="screen-body">
+        <div class="column how">
+          <div class="stack">
+            <label for="nameField" class="sr-only" data-t="party.yourName">Your name</label>
+            <div class="name-row">
+              <a id="myHead" class="name-head" href="/#party-head" aria-label="Change your head" data-t-aria-label="party.changeHead"></a>
+              <input id="nameField" class="field" type="text" maxlength="16" placeholder="Your name" data-t-placeholder="party.yourName" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="done">
+            </div>
+            <p id="myRating" class="gray" hidden></p>
+          </div>
+          <div class="lobby-row play-row">
+            <button id="quickBtn" class="btn" type="button" data-t="party.quick">Quick play</button>
+            <button id="rankedBtn" class="btn" type="button" hidden data-t="party.ranked">Ranked</button>
+          </div>
+          <div id="rankedBox" class="ranked-box stack" hidden aria-live="polite">
+            <p id="rankedText"></p>
+            <p id="rankedSub" class="gray"></p>
+            <div class="lobby-row">
+              <button id="rankedSignIn" class="btn" type="button" data-t="acct.signInBtn">Sign in with Google</button>
+              <button id="rankedCancel" class="btn" type="button" data-t="common.cancel">Cancel</button>
+            </div>
+          </div>
+          <div class="friends-row">
+            <button id="hostBtn" class="btn" type="button" data-t="party.host">Host a room</button>
+            <form id="joinForm" class="answer-bar join-bar" autocomplete="off">
+              <label for="codeField" class="sr-only" data-t="party.code">Room code</label>
+              <input id="codeField" class="field" type="text" maxlength="4" placeholder="Room code" data-t-placeholder="party.code" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="go">
+              <button id="joinBtn" class="btn" type="submit" data-t="party.join">Join</button>
+            </form>
+          </div>
+          <p id="useSkin" class="use-skin" hidden><a href="/#party-head" data-t="party.useSkin">Use your Minecraft skin</a></p>
+          <p id="menuMsg" class="red" role="alert"></p>
+          <div id="poll" class="poll tip" hidden>
+            <p class="poll-head" data-t="party.pollHead">POLL</p>
+            <p id="pollText" class="how-text" data-t="party.pollAsk">Should colors and wood types count as one answer here? After Red Wool, Blue Wool would be already said.</p>
+            <div id="pollBtns" class="slim-row">
+              <button id="pollYes" class="btn slim" type="button" data-t="common.yes">Yes</button>
+              <button id="pollNo" class="btn slim" type="button" data-t="common.no">No</button>
+            </div>
+          </div>
+          <section class="rooms" aria-labelledby="roomsHead">
+            <h3 id="roomsHead" class="part-head"><span data-t="party.publicRooms">Public rooms</span></h3>
+            <div id="roomList" class="room-list"></div>
+          </section>
+          <button id="rulesBtn" class="btn slim rules-btn" type="button" aria-expanded="false" aria-controls="rules" data-t="title.how">How to play</button>
+          <div id="rules" class="rules stack" hidden>
+            <p class="how-text" data-t="party.how">Pass the snowman round the ring. When it comes to you, name something that fits the prompt to pass it on before it blows up.</p>
+            <ul class="party-rules gray">
+              <li data-t="party.rule1">Nobody can repeat an answer to the same prompt.</li>
+              <li data-t="party.rule2">Type ahead while you wait. When the snowman reaches you, everyone sees what you type.</li>
+              <li data-t="party.rule3">The fuse is hidden. Every time the snowman blows, whoever holds it loses a heart.</li>
+              <li data-t="party.rule4">Rarer answers fill your experience bar. A full bar is an extra heart.</li>
+              <li data-t="party.rule5">The last one standing wins.</li>
+              <li data-t="party.rule6">Signed in, your wins in ranked games and in public rooms of 3 or more players bring new arenas. The host picks the arena.</li>
+            </ul>
+          </div>
+          <section class="party-about" aria-labelledby="aboutHead">
+            <h2 id="aboutHead" data-t="party.aboutTitle">About Potato Party</h2>
+            <p data-t="party.about1">Potato Party (formerly Creeper Party) is the multiplayer mode of Minellion, the daily Minecraft trivia game. Up to 16 players stand in a ring and pass a snowman. When it reaches you, name something that fits the prompt before it blows up.</p>
+            <p data-t="party.about2">Nobody can repeat an answer to the same prompt. Every time the snowman blows, whoever holds it loses a heart. The last one standing wins.</p>
+            <p data-t="party.about3">Host a room and share its code or invite link to play with friends, or press Quick play to join or open a public room. Ranked games need a Google sign-in and give you a rating.</p>
+            <p data-t="party.aboutLinks">Play <a href="/">today's dig</a> or read the <a href="/faq">FAQ</a>.</p>
+            <p data-t="links.official">Official links: <a href="https://www.youtube.com/@imhydromc" target="_blank" rel="noopener">YouTube</a> · <a href="https://discord.gg/nuscmwvsyA" target="_blank" rel="noopener">Discord</a> · <a href="https://x.com/ItsHydroYT" target="_blank" rel="noopener">X</a> · <a href="https://www.reddit.com/r/minellion/" target="_blank" rel="noopener">Reddit</a></p>
+            <p>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</p>
+          </section>
+        </div>
+      </div>
+      <footer class="screen-foot">
+        <a class="btn" href="/" data-t="common.back">Back</a>
+        <button id="partySignInBtn" class="btn" type="button" hidden data-t="title.signIn">Sign in</button>
+        <button id="boardBtn" class="btn" type="button" data-t="board.title">Leaderboard</button>
+      </footer>
+    </section>
+
+    <section id="board" class="screen board" hidden aria-labelledby="boardTitle">
+      <header class="screen-head"><h2 id="boardTitle" data-t="board.title">Leaderboard</h2></header>
+      <div class="screen-body">
+        <div class="column how">
+          <p class="gray board-about" data-t="board.about">Ranked players by rating. You are listed with a name, 20 ranked games and one in the last 14 days.</p>
+          <ol id="boardList" class="board-list"></ol>
+          <p id="boardMsg" class="gray board-msg" hidden></p>
+        </div>
+      </div>
+      <div id="boardMe" class="board-me" hidden></div>
+      <footer class="screen-foot"><button id="boardDone" class="btn" type="button" data-t="common.done">Done</button></footer>
+    </section>
+
+    <section id="pickName" class="screen" hidden aria-labelledby="pickTitle">
+      <header class="screen-head"><h2 id="pickTitle" data-t="name.title">Pick your name</h2></header>
+      <div class="screen-body">
+        <div class="column how">
+          <p data-t="name.p1">Your name is how friends find you on the friends board. Nobody else can have it.</p>
+          <div class="stack">
+            <input id="pickText" class="field" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Your name" data-t-aria-label="party.yourName">
+            <p id="pickMsg" class="mc-msg red" role="status"></p>
+            <p class="gray" data-t="name.rules">3 to 16 letters, numbers or underscores. You can change it once a week.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="screen-foot">
+        <button id="pickSave" class="btn" type="button" data-t="acct.save">Save</button>
+        <button id="pickLater" class="btn" type="button" data-t="name.later">Later</button>
+      </footer>
+    </section>
+
+    <div id="menuToasts" class="toasts"></div>
+    <section id="room" class="room" hidden>
+      <div id="ring" class="ring" aria-label="Players" data-t-aria-label="party.players"></div>
+      <div id="creeper" class="creeper" aria-hidden="true"></div>
+      <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+      <div id="chips" class="chips"></div>
+
+      <div id="promptTip" class="tip prompt-tip">
+        <p class="tip-head"><span id="tipLeft"></span><span id="tipRight"></span></p>
+        <div class="tip-body">
+          <h2 id="promptText"></h2>
+          <p id="promptHint" class="hint"></p>
+        </div>
+      </div>
+      <button id="leaveBtn" class="btn small corner right" type="button" data-t="party.leave">Leave</button>
+      <button id="chatBtn" class="btn small corner mid" type="button" hidden data-t="party.chat">Chat</button>
+
+      <aside id="chat" class="chat" aria-label="Chat" data-t-aria-label="party.chat" hidden>
+        <button id="chatHide" class="btn small chat-hide" type="button" data-t="party.hideChat">Hide chat</button>
+        <div id="chatLog" class="chat-log" role="log" aria-live="polite"></div>
+        <form id="chatForm" class="chat-form" autocomplete="off">
+          <label for="chatField" class="sr-only" data-t="party.chat">Chat</label>
+          <input id="chatField" class="field" type="text" maxlength="100" placeholder="Say something" data-t-placeholder="party.say" spellcheck="false" autocapitalize="sentences" autocorrect="off" enterkeyhint="send">
+        </form>
+      </aside>
+
+      <div id="bigTitle" class="big-title" aria-live="polite" hidden><p id="bigTitleText"></p><p id="bigSubtitle" class="subtitle"></p></div>
+
+      <div id="dock" class="dock">
+        <p id="actionBar" class="action-bar" aria-live="assertive"></p>
+        <div id="lobbyBar" class="lobby-bar" hidden>
+          <div class="lobby-notes">
+            <p id="ruleLine" class="lobby-note"></p>
+            <p id="arenaNote" class="lobby-note gray"></p>
+          </div>
+          <div class="host-bar" id="hostBar">
+            <button id="copyBtn" class="btn" type="button" data-t="party.copyInvite">Copy invite link</button>
+            <button id="settingsBtn" class="btn" type="button" aria-controls="settings" aria-expanded="false" data-t="party.settings">Settings</button>
+            <button id="startBtn" class="btn" type="button" data-t="party.start">Start</button>
+          </div>
+        </div>
+        <div id="meHud" class="me-hud" hidden>
+          <div id="myHearts" class="hud-hearts"></div>
+          <div class="xp" style="--n: 9"><div class="xp-fill" id="myXp"></div><span class="xp-level" id="myLevel"></span></div>
+        </div>
+        <form id="answerBar" class="answer-bar" autocomplete="off" hidden>
+          <label for="answer" class="sr-only" data-t="dig.answerLabel">Your answer</label>
+          <input id="answer" class="field" type="text" maxlength="80" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go">
+          <button id="goBtn" class="btn" type="submit" data-t="party.pass">Pass</button>
+        </form>
+        <div id="overBar" class="answer-bar" hidden>
+          <button id="againBtn" class="btn wide" type="button" data-t="party.again">Play again</button>
+          <button id="menuBtn" class="btn wide" type="button" hidden data-t="nav.menu">Menu</button>
+        </div>
+      </div>
+      <div id="settings" class="settings" role="dialog" aria-labelledby="settingsTitle" hidden>
+        <h3 id="settingsTitle" class="settings-head" data-t="party.roomSettings">Room settings</h3>
+        <div id="settingsList" class="settings-list">
+          <div class="opt" data-opt="hearts"><span data-t="party.opt.hearts">Starting hearts</span><div id="heartsSlider" class="slider"></div></div>
+          <div class="opt" data-opt="maxHearts"><span data-t="party.opt.maxHearts">Max hearts</span><div id="maxHeartsSlider" class="slider"></div></div>
+          <div class="opt" data-opt="extra"><span data-t="party.opt.extra">Extra hearts</span><button id="extraBtn" class="btn" type="button" aria-label="Extra hearts" data-t-aria-label="party.opt.extra"></button></div>
+          <div class="opt" data-opt="size"><span data-t="party.opt.size">Players</span><div id="sizeSlider" class="slider"></div></div>
+          <div class="opt" data-opt="public"><span data-t="party.opt.public">Room</span><button id="publicBtn" class="btn" type="button" aria-label="Room" data-t-aria-label="party.opt.public"></button></div>
+          <div class="opt" data-opt="start"><span data-t="party.opt.start">Start</span><button id="startModeBtn" class="btn" type="button" aria-label="Start" data-t-aria-label="party.opt.start"></button></div>
+          <div class="opt" data-opt="merge"><span data-t="party.opt.merge">Colors and woods</span><button id="mergeBtn" class="btn" type="button" aria-label="Colors and woods" data-t-aria-label="party.opt.merge"></button></div>
+          <div class="opt" data-opt="arena"><span data-t="party.opt.arena">Arena</span><button id="arenaBtn" class="btn" type="button" aria-label="Arena" data-t-aria-label="party.opt.arena"></button></div>
+        </div>
+        <div id="arenaPick" class="settings-list arena-pick" hidden></div>
+        <div class="settings-foot">
+          <p id="settingsHelp" class="settings-help gray" aria-live="polite"></p>
+          <button id="settingsDone" class="btn" type="button" data-t="common.done">Done</button>
+        </div>
+      </div>
+      <div id="modPanel" class="settings mod-panel" role="dialog" aria-labelledby="modTitle" hidden>
+        <h3 id="modTitle" class="settings-head"></h3>
+        <div id="modList" class="settings-list mod-list"></div>
+        <div class="settings-foot">
+          <p id="modHelp" class="settings-help" aria-live="polite"></p>
+          <div class="mod-buttons">
+            <button id="modGo" class="btn" type="button" data-t="party.sendReport">Send report</button>
+            <button id="modCancel" class="btn" type="button" data-t="common.cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <div id="toasts" class="toasts"></div>
+    </section>
+
+    <div id="error" class="tip error" role="alert" hidden><p id="errorText"></p></div>
+  </div>
+
+  <script type="module" src="/party.js?v=1o4o-mxb3zxzs"></script>
+</body>
+</html>

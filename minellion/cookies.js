@@ -1,0 +1,1 @@
+export function forget(){const t=location.hostname.split("."),i=["",...t.map((n,o)=>`; domain=.${t.slice(o).join(".")}`)];for(const n of document.cookie.split("; ")){const o=n.split("=")[0];if(/^_ga(_|$)/.test(o))for(const s of i)document.cookie=`${o}=; max-age=0; path=/${s}`}}

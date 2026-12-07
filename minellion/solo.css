@@ -1,0 +1,10 @@
+/* Single-player mirror: multiplayer, accounts, shop and ads are gone. */
+#partyBtn,#discordBtn,#accountBtn,#friendsInfo,#friendsLine,#friends,#invite,
+#challengeBox,#challengeLine,#challengePlay,#challengeBtn,#challengeLink,
+#compareBtn,#askBtn,#nudgeSignIn,#streakNudge,#vsLine,#finalRank,#partyIcon,
+#unlimited,#unlimitedLink,#account,#buyBtn,#noAds,#suggestForm,
+#remindBtn,#remindLine,#adBand,#railL,#railR,#adTitle,#adResults,#adVideo,
+#boardSwitch,#boardSwitchMsg,#adminLink,#deleteAcct,#myBadges,#foldHelmet,
+#nameBox,#emailFold{display:none!important}
+a[href="/unlimited"],a[href^="/party"],a[href="/friends"],
+a[href^="/d/"]{display:none!important}
