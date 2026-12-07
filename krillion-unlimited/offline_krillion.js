@@ -318,22 +318,38 @@
   }
 
   const native = window.fetch.bind(window);
+  const baseOrigin = (() => {
+    try { return new URL(BASE).origin; } catch (e) { return location.origin; }
+  })();
+
+  const apiPath = (input) => {
+    const raw = typeof input === "string" ? input : (input && input.url) || "";
+    if (!raw) return null;
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) {
+      let origin;
+      try { origin = new URL(raw, location.href).origin; } catch (e) { return null; }
+      if (origin !== location.origin && origin !== baseOrigin) return null;
+    }
+    const cut = raw.search(/[?#]/);
+    const path = cut === -1 ? raw : raw.slice(0, cut);
+    const at = path.lastIndexOf("/api/");
+    return at === -1 ? null : path.slice(at);
+  };
 
   window.fetch = function (input, init) {
+    const path = apiPath(input);
+    if (!path) return native(input, init);
     let url;
     try {
-      url = new URL(typeof input === "string" ? input : input.url, location.href);
+      url = new URL(typeof input === "string" ? input : input.url, BASE);
     } catch (e) {
-      return native(input, init);
-    }
-    if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) {
       return native(input, init);
     }
     let body = {};
     if (init && init.body) {
       try { body = JSON.parse(init.body) || {}; } catch (e) { body = {}; }
     }
-    return handle(url.pathname, url.searchParams, body)
+    return handle(path, url.searchParams, body)
       .catch((e) => json({ error: String((e && e.message) || e) }, 500));
   };
 

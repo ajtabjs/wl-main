@@ -26,8 +26,9 @@ Open `/krillion/` (not the bare root).
 Every page carries
 `<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@cd51427371528266d4e25c23a4a85a67a60fcadf/krillion-unlimited/">`.
 The full commit hash pins the mirror to an immutable jsDelivr snapshot.
-Root-relative URLs still load from the host, so the offline copy keeps
-working; relative URLs resolve against the pinned CDN.
+Assets and API calls are written as `./` URLs, so they resolve against the
+pinned CDN; navigation links stay root-relative and keep the page on the host.
+The shim answers relative, root-relative and CDN-absolute `/api/*` calls.
 
 ## What does not
 
