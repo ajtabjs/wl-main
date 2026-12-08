@@ -8,11 +8,12 @@ controls removed.
 ## Serve it
 
 ```bash
-python3 server.py              # http://127.0.0.1:8000/krillion/
+python3 server.py              # http://127.0.0.1:8000/
 python3 server.py -p 9000
 ```
 
-Open `/krillion/` (not the bare root).
+Open the bare root.
+
 
 ## What works
 
