@@ -22,14 +22,16 @@ Open the bare root.
   tier (plankton → one in a krillion)
 - the spread / result screen, depth and best-score tracking (localStorage)
 
-## Pinned CDN base
+## Relative paths
 
-Every page carries
-`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@70ab3c639802f0f6dd24d8494c2f428b407dcf5a/krillion-unlimited/">`.
-The full commit hash pins the mirror to an immutable jsDelivr snapshot.
-Assets and API calls are written as `./` URLs, so they resolve against the
-pinned CDN; navigation links stay root-relative and keep the page on the host.
-The shim answers relative, root-relative and CDN-absolute `/api/*` calls.
+Pages carry no absolute CDN base. Assets and API calls are written as `./`
+URLs, so they load from the same directory the page was served from. The
+nested `color-logo/index.html` route copy uses `<base href="../">` to point
+its `./` URLs back at the mirror root. The offline shim uses the script's own
+URL to locate `offline/krillion.json` and answers relative, root-relative and
+CDN-absolute `/api/*` calls.
+
+Navigation links stay root-relative, so serve the mirror at the domain root.
 
 ## What does not
 
