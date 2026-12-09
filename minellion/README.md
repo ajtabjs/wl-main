@@ -30,16 +30,14 @@ routes (`/party`, `/friends`, `/unlimited`, `/d/...`) redirect to the dig.
 `solo.css` and `solo.js` do the stripping; delete both to bring the full site
 back.
 
-## Relative paths
+## Pinned CDN base
 
-Pages carry no absolute CDN base. Assets and API calls are written as `./`
-URLs, so they load from the same directory the page was served from. The
-nested route copies (`about/index.html`, `archive/index.html`, ...) use
-`<base href="../">` to point their `./` URLs back at the mirror root.
-`solo.js`, the manifest and the service worker use relative paths too.
+Every page carries
+`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@23ec3d4cc0f35dcb08376fa15e6d2f8195f772f0/minellion/">`.
+The full commit hash pins the mirror to an immutable jsDelivr snapshot.
+Assets and API calls are written as `./` URLs, so they resolve against the
+pinned CDN; navigation links stay root-relative and keep the page on the host.
 The shim answers relative, root-relative and CDN-absolute `/api/*` calls.
-
-Navigation links stay root-relative, so serve the mirror at the domain root.
 
 ## What does not
 
