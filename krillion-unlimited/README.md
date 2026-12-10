@@ -25,7 +25,7 @@ Open the bare root.
 ## Pinned CDN base
 
 Every page carries
-`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@1002e9eb11d3234d0b778d428e346fd1e53b765d/krillion-unlimited/">`.
+`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@1d868a85c1d487b079b33f23f36e0d7c4af3c9a8/krillion-unlimited/">`.
 The full commit hash pins the mirror to an immutable jsDelivr snapshot.
 Assets and API calls are written as `./` URLs, so they resolve against the
 pinned CDN; navigation links stay root-relative and keep the page on the host.
