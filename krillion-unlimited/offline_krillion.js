@@ -19,6 +19,7 @@
   const self = document.currentScript;
   const BASE = self && self.src ? self.src.replace(/[^/]*$/, "")
                                : new URL("./", document.baseURI || location.href).href;
+  window.__KRILLION_BASE__ = BASE;
   const DATA_URL = BASE + "offline/krillion.json";
   const TIERS = ["plankton", "tooclever", "schooler", "rare", "deepcut", "krillion"];
   const POINTS = [10, 15, 30, 60, 85, 100];
@@ -340,7 +341,12 @@
 
   window.fetch = function (input, init) {
     const path = apiPath(input);
-    if (!path) return native(input, init);
+    if (!path) {
+      if (typeof input === "string" && /^\.\/(?:krillion-sfx|noillirk-sfx|audio|_next|offline|color-logo)\//.test(input)) {
+        try { return native(new URL(input, BASE).href, init); } catch (e) {}
+      }
+      return native(input, init);
+    }
     let url;
     try {
       url = new URL(typeof input === "string" ? input : input.url, BASE);
