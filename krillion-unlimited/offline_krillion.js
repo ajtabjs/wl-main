@@ -14,9 +14,11 @@
 (() => {
   "use strict";
 
+  window.__ezoicDocumentStarted = true;
+
   const self = document.currentScript;
   const BASE = self && self.src ? self.src.replace(/[^/]*$/, "")
-                               : new URL("./", location.href).href;
+                               : new URL("./", document.baseURI || location.href).href;
   const DATA_URL = BASE + "offline/krillion.json";
   const TIERS = ["plankton", "tooclever", "schooler", "rare", "deepcut", "krillion"];
   const POINTS = [10, 15, 30, 60, 85, 100];
@@ -327,7 +329,7 @@
     if (!raw) return null;
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) {
       let origin;
-      try { origin = new URL(raw, location.href).origin; } catch (e) { return null; }
+      try { origin = new URL(raw, BASE).origin; } catch (e) { return null; }
       if (origin !== location.origin && origin !== baseOrigin) return null;
     }
     const cut = raw.search(/[?#]/);

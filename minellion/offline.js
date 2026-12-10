@@ -8,9 +8,26 @@
 (() => {
   "use strict";
 
+  (() => {
+    const h = history, p = h.pushState, r = h.replaceState;
+    function fix(u) {
+      if (u == null) return u;
+      try {
+        const s = String(u);
+        if (/^[a-z][a-z0-9+.-]*:/i.test(s) || s.slice(0, 2) === "//") return u;
+        if (!/^https?:$/.test(location.protocol)) return u;
+        const n = new URL(s, location.href);
+        if (!/^https?:$/.test(n.protocol)) return u;
+        return n.href;
+      } catch (e) { return u; }
+    }
+    h.pushState = function (s, t, u) { try { return p.call(h, s, t, fix(u)); } catch (e) {} };
+    h.replaceState = function (s, t, u) { try { return r.call(h, s, t, fix(u)); } catch (e) {} };
+  })();
+
   const self = document.currentScript;
   const BASE = self && self.src ? self.src.replace(/[^/]*$/, "")
-                               : new URL("./", location.href).href;
+                               : new URL("./", document.baseURI || location.href).href;
   const DATA_URL = BASE + "offline/solutions.json";
   const STATE_KEY = "minellion.offline.v2";
 
@@ -199,7 +216,7 @@
     if (bad) return bad;
 
     const out = score(day, idx, body);
-    if (!body.final) return json(Object.assign({}, out, { retry: true }));
+    if (out.status !== "valid" && !body.final) return json(Object.assign({}, out, { retry: true }));
 
     list[idx] = out;
     st.results[String(day)] = list;
@@ -230,7 +247,7 @@
     if (bad) return bad;
 
     const out = score(day, idx, body);
-    if (!body.final) return json(Object.assign({}, out, { retry: true }));
+    if (out.status !== "valid" && !body.final) return json(Object.assign({}, out, { retry: true }));
 
     run.results[idx] = out;
     const done = run.results.filter(Boolean).length;
@@ -332,7 +349,15 @@
     const st = load();
     const get = (k) => search.get(k);
 
-    if (pathname === "/api/config") return json(DATA.config || {});
+    if (pathname === "/api/config") {
+      return json(Object.assign({}, DATA.config || {}, {
+        ads: null,
+        analytics: null,
+        consent: false,
+        signIn: false,
+        payments: false,
+      }));
+    }
     if (pathname === "/api/me") return json({ signedIn: false, admin: false });
     if (pathname === "/api/today") {
       return today(st, get("day") == null ? null : Number(get("day")));
@@ -397,7 +422,7 @@
     if (!raw) return null;
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) {
       let origin;
-      try { origin = new URL(raw, location.href).origin; } catch (e) { return null; }
+      try { origin = new URL(raw, BASE).origin; } catch (e) { return null; }
       if (origin !== location.origin && origin !== baseOrigin) return null;
     }
     const cut = raw.search(/[?#]/);

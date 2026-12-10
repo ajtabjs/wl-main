@@ -6,4 +6,6 @@
 #boardSwitch,#boardSwitchMsg,#adminLink,#deleteAcct,#myBadges,#foldHelmet,
 #nameBox,#emailFold{display:none!important}
 a[href="/unlimited"],a[href^="/party"],a[href="/friends"],
-a[href^="/d/"]{display:none!important}
+a[href^="/d/"],a[href="./unlimited.html"],a[href^="./party.html"],
+a[href="./friends.html"],a[href$="/unlimited"],a[href$="/party"],
+a[href$="/friends"],a[href="/#account"],a[href="./index.html#account"]{display:none!important}

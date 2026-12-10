@@ -1,10 +1,8 @@
 (() => {
-  const prefix = "";
-  let p = location.pathname;
-  if (prefix && p.startsWith(prefix)) p = p.slice(prefix.length) || "/";
-  p = p.replace(/\/+$/, "") || "/";
-  if (p === "/unlimited" || p === "/friends" || p === "/party" ||
-      /^\/d\/[A-Za-z0-9_-]+$/.test(p)) {
-    location.replace(location.origin + "/" + location.search);
+  if (!/^https?:$/.test(location.protocol)) return;
+  let p = location.pathname.replace(/\/+$/, "") || "/";
+  const m = /^(.*?)(\/(?:unlimited|friends|party)(?:\.html)?|\/d\/[A-Za-z0-9_-]+)$/.exec(p);
+  if (m) {
+    location.replace(location.origin + (m[1] || "") + "/" + location.search);
   }
 })();
