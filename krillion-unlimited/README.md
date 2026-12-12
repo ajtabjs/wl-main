@@ -1,54 +1,15 @@
-# Krillion Unlimited — offline mirror
+PlayKrillion offline static copy
 
-Static copy of <https://playdaily.org/krillion> with a baked prompt pool.
-The rest of playdaily is stripped: the page is just the Krillion canvas and
-its UI, with the site header, footer, ads, other games and multiplayer/shop
-controls removed.
+Publish the contents of this directory on GitHub Pages or any static HTTP server. No backend, account, AI service, analytics endpoint, or original-site access is needed. Open ./index.html. Browser storage keeps runs, decks, settings, and local rankings. Serve over HTTP; browser module restrictions prevent reliable file:// use.
 
-## Serve it
+The deployed HTML includes a jsDelivr base pointing to the krillion-unlimited directory of ajtabjs/wl-main on master. All page, module, CSS, image, font, and data references use relative paths. The base is the sole absolute asset-location configuration. HTML navigation stays beside the current document while assets load from the base. Remove the base tag from each HTML page to serve everything locally, including without internet. CDN hosting requires access to the CDN and may retain a cached branch revision temporarily.
 
-```bash
-python3 server.py              # http://127.0.0.1:8000/
-python3 server.py -p 9000
-```
+Captured December 12, 2026: 38 playable Unlimited/themed sets plus 16 daily sets, November 27–December 12. All 378 prompt sheets include complete returned solutions: 287 unique questions and 22,980 unique answer entries, or 31,997 entries counting repeated questions across sets. Five advertised sets (8001, 9002, 11001, 12001, 12002) were absent from returned lists and returned 404 when started. No future daily content or unexposed private server bank is claimed.
 
-Open the bare root.
+Daily, archive replays, Unlimited and themed packs score against captured canonical answers and aliases and show full solution sheets. Endless, Noillirk, and Unkrillion run locally. Study imports JSON decks, edits questions, tracks mastery, and plays rounds of up to seven questions. Example: ./data/study-example.json. AI generation is omitted. Multiplayer, 1v1, and ranked matches display an offline notice. Leaderboards show this browser's scores.
 
+Server-only fuzzy answer corrections and population statistics are unavailable. Noillirk familiarity is estimated from captured tiers; the private original ordering was unavailable. Daily content remains the captured date. Clearing browser data removes local progress.
 
-## What works
+Validation: all 54 captured sets completed with expected scores and identical full solution sheets; all 61 HTML pages loaded without script or HTTP errors. Chromium also checked daily invalid-answer handling and review, solo modes, Study completion and persistence, JSON import/edit/delete/undo/rename, and cross-origin base loading, resume, navigation, and PNG export. Static audits found zero missing HTML targets and zero remaining external runtime dependencies.
 
-- the full Krillion Unlimited game: 7 prompts per dive, 25 s each
-- 501 prompts with 24383 accepted answers, scored locally by rarity
-  tier (plankton → one in a krillion)
-- the spread / result screen, depth and best-score tracking (localStorage)
-
-## Pinned CDN base
-
-Every page carries
-`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@1d868a85c1d487b079b33f23f36e0d7c4af3c9a8/krillion-unlimited/">`.
-The full commit hash pins the mirror to an immutable jsDelivr snapshot.
-Assets and API calls are written as `./` URLs, so they resolve against the
-pinned CDN; navigation links stay root-relative and keep the page on the host.
-The shim answers relative, root-relative and CDN-absolute `/api/*` calls.
-
-## What does not
-
-- multiplayer rooms, duels, Krillocity, the shop and account features
-- live prompt rotation beyond the baked pool
-
-`offline_krillion.js` intercepts `fetch` for `/api/*`. Remove the script tag
-to talk to the real backend again.
-
-## Refresh the pool
-
-```bash
-# +100 deals, then re-bake and test
-../tools/refresh_krillion.sh 100
-
-# or manually
-python3 ../tools/harvest_krillion2.py -o krillion-data.json --deals 400
-python3 ../tools/build_krillion_offline.py -m . -d krillion-data.json
-```
-
-The harvester keeps every ticket it is given and drains the answer endpoint
-in bursts, so it is resumable and never re-fetches a prompt it already has.
+Source workspace: run python3 build-site.py for a local-only dist directory, or add --base with the CDN directory URL ending in /. Source captures and collection scripts are excluded from deployment. build-bank.py rebuilds data from captured sheets; audit-content.py checks solution counts; audit-site.py and audit-runtime.py inspect references. Browser tests are documented in tests/README.md in the source workspace.

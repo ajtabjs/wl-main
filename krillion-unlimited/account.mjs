@@ -1,0 +1,1 @@
+// Offline copy: progress is saved in this browser; no remote account connection.

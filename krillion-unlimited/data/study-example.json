@@ -1,0 +1,16 @@
+{
+  "title": "Ocean basics",
+  "questions": [
+    {
+      "text": "Which ocean is largest?",
+      "options": [
+        "Pacific",
+        "Atlantic",
+        "Indian",
+        "Arctic"
+      ],
+      "answer": 0,
+      "difficulty": "schooler"
+    }
+  ]
+}

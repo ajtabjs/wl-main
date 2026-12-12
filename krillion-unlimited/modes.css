@@ -1,0 +1,62 @@
+/* Landing pages for the extra modes: /krillion-1v1, /noillirk, /krillion-endless. Builds on answers.css. */
+.md-hero{margin-top:40px}
+.md-hero.center{text-align:center}
+.md-hero.center .ans-lede{margin-inline:auto}
+.info-page .md-hero h1{margin:10px 0 0;font-size:clamp(40px,6.4vw,66px);line-height:1.02}
+.info-page .ans-eyebrow.pink{color:var(--pink)!important}
+.info-page .ans-eyebrow.cyan{color:var(--cyan)!important}
+.md-duel::before{background:radial-gradient(ellipse 50% 70% at 50% 30%,#1b2a5c 0%,#0a1430 50%,#050a14 100%)}
+.md-arena{margin:34px auto 0;max-width:760px;height:260px;border:3px solid #29405b;background:linear-gradient(180deg,#0c2340,#040912);position:relative;overflow:hidden;box-shadow:8px 8px 0 #02060d}
+.md-fuse{position:absolute;inset:0 0 auto;height:12px;background:#0b1a2e}
+.md-fuse i{display:block;height:100%;animation:md-fuse 8s linear infinite}
+.md-diver{position:absolute;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:18px;font-family:VT323,monospace;font-size:20px}
+.md-diver svg{width:128px;height:80px;animation:md-hop 1.4s ease-in-out infinite}
+.md-diver.left{left:8%;color:#ff9a3c}.md-diver.right{right:8%;color:#c9b6ff}
+.md-diver.right svg{animation-delay:.7s}
+.md-jelly{position:absolute;top:46px;width:56px;animation:md-pass 3.2s ease-in-out infinite}
+.md-jelly svg{width:56px;height:56px}
+.md-vs{position:absolute;left:50%;bottom:44px;width:80px;margin-left:-40px;text-align:center;font-family:VT323,monospace;font-size:56px;color:var(--gold);text-shadow:3px 3px 0 #02060d;animation:md-vs 1.2s ease-in-out infinite}
+.md-choose{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:36px}
+.md-card{border:2px solid var(--cyan);background:#0b1a2e;padding:22px}
+.md-card.gold{border-color:var(--gold);background:#17140a}
+.info-page .md-card h2{margin:4px 0 0;font-family:system-ui,sans-serif;font-size:22px}
+.md-pair{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.md-join{display:flex;gap:8px;margin-top:10px}
+.md-join input{flex:1;min-width:0;min-height:44px;padding:8px 12px;background:#050a14;border:2px solid #8a7535;color:#ffe39a;font-family:VT323,monospace;font-size:24px;letter-spacing:.3em;text-transform:uppercase}
+.md-steps{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.md-steps li{border:2px solid #142e48;background:#0b1a2e;padding:16px;margin:0}
+.md-steps b{font-family:VT323,monospace;font-weight:400;font-size:42px;line-height:1;color:var(--pink)}
+.md-steps p{margin:4px 0 0}
+.md-steps h3{margin:6px 0 0;font-family:system-ui,sans-serif;font-size:18px;color:var(--foam)}
+.md-ladder{list-style:none;padding:0;margin:12px 0 0;border:2px solid #142e48}
+.md-ladder li{display:flex;gap:16px;align-items:center;padding:10px 16px;border-bottom:1px solid #142e48;margin:0}
+.md-ladder li:last-child{border-bottom:0}
+.md-rank{font-family:VT323,monospace;font-size:26px;width:30px;color:var(--muted)}
+.md-rank.r1{color:var(--gold)}.md-rank.r2{color:#c4d0e3}.md-rank.r3{color:#ff9f43}
+.md-name{flex:1}.md-wl{font-size:14px;color:#9fb0c8}
+.md-ladder strong{font-family:VT323,monospace;font-weight:400;font-size:24px;color:var(--cyan);width:64px;text-align:right}
+/* Two scores side by side (Noillirk vs Krillion, Daily vs Endless). */
+.md-versus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:40px}
+.md-score{border:2px solid #29405b;background:#0b1a2e;padding:20px}
+.md-score.lit{border-color:#8fe9ff;background:#0c2238}
+.md-score ul{list-style:none;padding:0;margin:12px 0 0}
+.md-score li{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #142e48;margin:0;color:var(--tc,#b5c5d8)}
+.md-score li b{font-family:VT323,monospace;font-weight:400;font-size:26px}
+.md-cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:26px}
+.md-hero.center .md-cta{justify-content:center}
+.info-page .ans-btn.big{min-height:56px;padding:10px 24px;font-size:28px;box-shadow:6px 6px 0 #02060d}
+.info-page .ans-btn.sky{background:#8fe9ff;border-color:#8fe9ff;color:#050a14}
+.info-page .ans-btn.orange{background:#ff9a3c;border-color:#ff9a3c;color:#050a14}
+.md-fine{margin:12px 0 0;font-size:14px;color:#9fb0c8!important}
+.md-example{border:2px solid var(--gold);background:#17140a;padding:22px 24px}
+.md-example .md-pair>div{flex:1 1 200px;padding:10px 14px;background:#0b1a2e;border:2px solid var(--tc,#29405b)}
+.md-example .md-pair span{color:#9fb0c8}
+.md-example .md-pair em{display:block;font-style:normal;font-family:VT323,monospace;font-size:24px;color:#8fe9ff}
+.md-table{overflow-x:auto;border:2px solid #142e48;margin-top:14px}
+.info-page .md-table table{display:table;margin:0;min-width:560px}
+@keyframes md-fuse{0%{width:100%;background:#4de3ff}70%{background:#ffd166}100%{width:0;background:#ff5d8f}}
+@keyframes md-hop{50%{transform:translateY(-10px)}}
+@keyframes md-pass{0%,100%{left:18%}50%{left:72%}}
+@keyframes md-vs{50%{transform:scale(1.12)}}
+@media (max-width:760px){.md-choose,.md-versus{grid-template-columns:1fr}.md-arena{height:220px}.md-diver svg{width:84px;height:52px}}
+@media (prefers-reduced-motion:reduce){.md-duel *,.md-page *{animation:none!important}}
