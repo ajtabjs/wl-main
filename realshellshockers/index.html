@@ -2,12 +2,423 @@
 
 <!DOCTYPE html>
 <html lang="en" xml:lang="en" xmlns="http://www.w3.org/1999/xhtml">
-	<body>
+	<head>
+<meta charset="utf-8">
+<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/">
+<script>
+window.SHELLSHOCK_PROXY_ORIGIN = "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0";
+window.GAME_PROXY_ORIGINS = ["https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4", "https://shellshock-proxy.caselandon30.workers.dev"];
+(() => {
+const base = "https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/";
+const roots = new Set(["asset", "assets", "components", "css", "data", "fonts", "img", "js", "language", "maps", "models", "pkg", "rust", "s", "s2", "sound", "styles", "video"]);
+const map = value => {
+  if (typeof value !== 'string' && !(value instanceof URL)) return value;
+  const raw = String(value);
+  const clean = raw.replace(/^\.\//, '').replace(/^\//, '');
+  if (roots.has(clean.split('/')[0])) return base + clean;
+  try {
+    const url = new URL(raw, document.baseURI);
+    if (url.origin === location.origin && roots.has(url.pathname.split('/')[1])) return base + url.pathname.slice(1) + url.search + url.hash;
+  } catch {}
+  return value;
+};
+const fetch = window.fetch.bind(window);
+window.fetch = (input, init) => fetch(input instanceof Request ? new Request(map(input.url), input) : map(input), init);
+const open = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function(method, url, ...rest) { return open.call(this, method, map(url), ...rest); };
+for (const [type, key] of [[HTMLImageElement, 'src'], [HTMLScriptElement, 'src'], [HTMLLinkElement, 'href'], [HTMLMediaElement, 'src']]) {
+  const descriptor = Object.getOwnPropertyDescriptor(type.prototype, key);
+  if (descriptor?.set) Object.defineProperty(type.prototype, key, {...descriptor, set(value) { descriptor.set.call(this, map(value)); }});
+}
+const set = Element.prototype.setAttribute;
+Element.prototype.setAttribute = function(key, value) { return set.call(this, key, /^(src|href|poster)$/i.test(key) ? map(value) : value); };
+})();
+(() => {
+  const base = document.baseURI;
+  const relay = window.SHELLSHOCK_PROXY_ORIGIN;
+  const asset = path => relay + '/__proxy?url=' + encodeURIComponent('https://shellshock.io/' + path);
+  const missing = /^(?:models\/|maps\/.*\.lightmap|rust\/pkg\/|img\/(?:particles\.webp|skyboxes\/|stamps\/)|data\/(?:shellNews|shellYouTube|twitchStreams)\.json)/;
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const raw = input instanceof Request ? input.url : String(input);
+    if (raw === '/unblocked/json/proxy-list.json') return window.fetch(asset(raw.slice(1)), init);
+    const url = new URL(raw, base).href;
+    if (!url.startsWith(base)) return nativeFetch(input, init);
+    const path = url.slice(base.length);
+    if (!missing.test(path)) {
+      const response = await nativeFetch(input, init);
+      if (![403, 404].includes(response.status)) return response;
+    }
+    return window.fetch(asset(path), init);
+  };
+
+  document.addEventListener('error', event => {
+    const image = event.target;
+    if (image instanceof HTMLImageElement && image.src.startsWith(base)) {
+      image.src = asset(image.src.slice(base.length));
+    }
+  }, true);
+
+  // The built-in main-thread renderer keeps game sockets in the page's relay shim.
+  window.Worker = new Proxy(window.Worker, {
+    construct(Worker, args) {
+      if (new URL(args[0], base).href.startsWith(base + 'rust/worker.js')) {
+        throw new DOMException('Use the page renderer for CDN hosting', 'SecurityError');
+      }
+      return Reflect.construct(Worker, args);
+    },
+  });
+})();
+
+(() => {
+  const relays = window.GAME_PROXY_ORIGINS;
+  let selected = 0;
+  let alerted = false;
+  const failed = () => {
+    if (alerted) return;
+    alerted = true;
+    alert('all proxies failed to load! please make an issue on the discord <3');
+  };
+  function targets(value) {
+    const url = new URL(value, document.baseURI);
+    const ws = url.protocol.startsWith('ws');
+    const route = url.pathname.slice(url.pathname.lastIndexOf('/'));
+    if (!['/__ws', '/__proxy', '/__servers'].includes(route)) return [];
+    const bases = relays.map(origin => ws ? origin.replace(/^http/, 'ws') : origin);
+    if (!bases.includes(url.origin + url.pathname.slice(0, -route.length))) return [];
+    const start = selected;
+    return bases.map((_, offset) => {
+      const index = (start + offset) % bases.length;
+      return { index, url: bases[index] + route + url.search };
+    });
+  }
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request;
+    const urls = targets(request ? input.url : input);
+    if (!urls.length) return nativeFetch(input, init);
+    const signal = init?.signal || (request && input.signal);
+    let error;
+    for (const target of urls) {
+      const timeout = AbortSignal.timeout(10000);
+      const options = { ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+      try {
+        const response = await nativeFetch(request ? new Request(target.url, input.clone()) : target.url, options);
+        if (response.status >= 500 || response.status === 429) throw new Error('relay unavailable');
+        selected = target.index;
+        return response;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        error = e;
+      }
+    }
+    // Optional resources can be unavailable even while gameplay is connected.
+    if (urls[0].url.includes('/__servers')) failed();
+    throw error;
+  };
+
+  const NativeWS = window.WebSocket;
+  class RelaySocket extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      this.urls = targets(url);
+      if (!this.urls.length) return new NativeWS(url, protocols);
+      this.protocols = protocols;
+      this.readyState = 0;
+      this.type = 'blob';
+      const query = new URL(url).searchParams;
+      this.probe = query.get('path') === '/ptc' || /\/game\/$/.test(query.get('url') || '');
+      this.connect();
+    }
+    get url() { return this.socket?.url || ''; }
+    get protocol() { return this.socket?.protocol || ''; }
+    get extensions() { return this.socket?.extensions || ''; }
+    get bufferedAmount() { return this.socket?.bufferedAmount || 0; }
+    get binaryType() { return this.type; }
+    set binaryType(value) {
+      this.type = value;
+      if (this.socket) this.socket.binaryType = value;
+    }
+    emit(event) {
+      this.dispatchEvent(event);
+      this['on' + event.type]?.call(this, event);
+    }
+    connect() {
+      const target = this.urls.shift();
+      const finish = event => {
+        if (this.readyState === 0) {
+          if (this.urls.length && !this.probe) return this.connect();
+          if (!this.probe) failed();
+          this.emit(new Event('error'));
+        }
+        this.readyState = 3;
+        this.emit(new CloseEvent('close', event));
+      };
+      let socket;
+      try {
+        socket = new NativeWS(target.url, this.protocols);
+      } catch {
+        queueMicrotask(() => finish({code: 1006}));
+        return;
+      }
+      this.socket = socket;
+      socket.binaryType = this.type;
+      const timer = setTimeout(() => {
+        if (this.socket !== socket || this.readyState !== 0) return;
+        this.socket = null;
+        socket.close();
+        finish({code: 1006});
+      }, 5000);
+      socket.onopen = () => {
+        clearTimeout(timer);
+        if (this.socket !== socket || this.readyState !== 0) return;
+        selected = target.index;
+        this.readyState = 1;
+        this.emit(new Event('open'));
+      };
+      socket.onmessage = event => this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
+      socket.onerror = () => {
+        if (this.socket === socket && this.readyState === 1) this.emit(new Event('error'));
+      };
+      socket.onclose = event => {
+        clearTimeout(timer);
+        if (this.socket === socket) finish(event);
+      };
+    }
+    send(data) { this.socket.send(data); }
+    close(code, reason) {
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      this.socket?.close(code, reason);
+    }
+  }
+  for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
+    RelaySocket[key] = RelaySocket.prototype[key] = NativeWS[key];
+  }
+  window.WebSocket = RelaySocket;
+})();
+
+// Client-side bridge injected into every HTML page.
+//
+//   fetch / XHR / sendBeacon / EventSource -> <relay>/__proxy?url=...
+//   WebSocket                               -> <relay>/__ws?url=...
+//
+// <relay> is this origin by default (the Worker serves the rip). When the rip is
+// published on a static host instead, __config.js sets
+// window.SHELLSHOCK_PROXY_ORIGIN to the Worker URL.
+//
+// shellshock.io is unusual among the rips in this collection: its game sockets
+// accept any Origin, so gameplay can talk to shellshock.io directly. The relay
+// exists for networks that cannot reach it, and because matchmaker/services and
+// game hosts are all derived from the page hostname — three URL families that
+// only make sense on shellshock.io itself.
+(() => {
+  if (window.__SHELLSHOCK_PROXY__) return;
+  window.__SHELLSHOCK_PROXY__ = true;
+
+  const SELF = location.host;
+
+  // The page and its API. Firebase auth is included so the sign-in calls take
+  // the same path as everything else (and so getProjectConfig can be patched).
+  const HTTP_ZONES =
+    /(^|\.)(shellshock\.io|firebaseapp\.com|firebaseio\.com|googleapis\.com)$/i;
+
+  const HTTP_PREFIX = '/__proxy?url=';
+  const WS_PREFIX = '/__ws?url=';
+
+  const CONFIGURED = String(window.SHELLSHOCK_PROXY_ORIGIN || '').replace(/\/+$/, '');
+  const HTTP_ORIGIN = CONFIGURED || location.origin;
+  const WS_CONFIGURED = String(window.SHELLSHOCK_WS_ORIGIN || '').replace(/\/+$/, '');
+  const WS_ORIGIN = (WS_CONFIGURED || HTTP_ORIGIN).replace(/^http/i, 'ws');
+
+  let wsDirect = false;
+
+  const absolute = (u) => {
+    try { return new URL(String(u), location.href); } catch { return null; }
+  };
+
+  const httpTarget = (u) => {
+    const x = absolute(u);
+    if (!x || !HTTP_ZONES.test(x.hostname) || x.host === SELF) return null;
+    if (x.protocol !== 'http:' && x.protocol !== 'https:') return null;
+    return HTTP_ORIGIN + HTTP_PREFIX + encodeURIComponent(x.href);
+  };
+
+  // The client builds its socket URLs relative to whatever host it is served
+  // from, because on shellshock.io that is the production domain:
+  //
+  //   matchmaker  wss://<page host>/matchmaker/
+  //   services    wss://<page host>/services/
+  //   game        wss://<sub>.<last two labels of page host>/game/<id>
+  //
+  // On a foreign host all three of those are unusable, so each is mapped back
+  // to the host it was meant to name. `base` is the two-label suffix the client
+  // would append (empty for localhost/IP).
+  const LABELS = location.hostname.split('.');
+  const BASE = /^[\d.]+$/.test(location.hostname)
+    ? ''
+    : LABELS.length >= 2
+      ? LABELS.slice(-2).join('.')
+      : '';
+  // Cloudflare Pages and GitHub Pages take a different branch inside the client
+  // and put the real game host in `?up=`; this is shellshock's own relay for
+  // github.io, which we do not have to depend on.
+  const GAME_RELAY = /(^|\.)mathlete\.pages\.dev$/i;
+
+  const gameHost = (x) => {
+    const up = x.searchParams.get('up');
+    if (up) {
+      const real = absolute('wss://' + up + '/');
+      if (real && /(^|\.)shellshock\.io$/i.test(real.hostname)) return real.hostname;
+    }
+    if (GAME_RELAY.test(x.hostname)) return null;
+    if (BASE && x.hostname.toLowerCase().endsWith('.' + BASE.toLowerCase())) {
+      const sub = x.hostname.slice(0, -(BASE.length + 1));
+      if (sub) return sub + '.shellshock.io';
+    }
+    if (/(^|\.)shellshock\.io$/i.test(x.hostname)) return x.hostname;
+    return null;
+  };
+
+  const wsTarget = (u) => {
+    const x = absolute(u);
+    if (!x) return null;
+    if (x.protocol !== 'ws:' && x.protocol !== 'wss:') return null;
+
+    if (x.pathname.startsWith('/game/')) {
+      const host = gameHost(x);
+      if (!host) return null;
+      x.hostname = host;
+      x.searchParams.delete('up');
+      x.searchParams.delete('probe');
+    } else if (x.hostname === location.hostname) {
+      // The matchmaker and services are always built against the page host.
+      if (/^\/(matchmaker|services)(\/|$)/.test(x.pathname)) x.hostname = 'shellshock.io';
+      else return null;
+    } else if (!/(^|\.)shellshock\.io$/i.test(x.hostname)) {
+      return null;
+    }
+
+    return WS_ORIGIN + WS_PREFIX + encodeURIComponent(x.href);
+  };
+
+  // ---- fetch -------------------------------------------------------------
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    let url = null;
+    if (typeof input === 'string' || input instanceof URL) url = String(input);
+    else if (input instanceof Request) url = input.url;
+
+    const mapped = url ? httpTarget(url) : null;
+    if (mapped) {
+      try {
+        if (input instanceof Request) {
+          const copy = input.clone();
+          return nativeFetch(new Request(mapped, {
+            method: copy.method,
+            headers: copy.headers,
+            body: copy.body,
+            mode: 'cors',
+            credentials: 'include',
+            redirect: copy.redirect,
+            signal: copy.signal,
+            duplex: 'half',
+          }));
+        }
+        return nativeFetch(mapped, Object.assign({}, init || {}, {
+          mode: 'cors',
+          credentials: 'include',
+        }));
+      } catch {
+        return nativeFetch(mapped);
+      }
+    }
+    return nativeFetch(input, init);
+  };
+
+  // ---- XMLHttpRequest ----------------------------------------------------
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  const proxiedXhr = new WeakSet();
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    const mapped = httpTarget(url);
+    if (mapped) proxiedXhr.add(this);
+    return xhrOpen.call(this, method, mapped || url, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (proxiedXhr.has(this)) {
+      try { this.withCredentials = true; } catch {}
+    }
+    return xhrSend.apply(this, args);
+  };
+
+  // ---- WebSocket ---------------------------------------------------------
+  const NativeWS = window.WebSocket;
+  function ProxyWS(url, protocols) {
+    const direct = wsDirect ? null : wsTarget(url);
+    const socket = protocols === undefined
+      ? new NativeWS(direct || url)
+      : new NativeWS(direct || url, protocols);
+
+    if (direct && !window.GAME_PROXY_ORIGINS) {
+      let opened = false;
+      socket.addEventListener('open', () => { opened = true; });
+      socket.addEventListener('error', () => { if (!opened) wsDirect = true; });
+      socket.addEventListener('close', () => { if (!opened) wsDirect = true; });
+    }
+    return socket;
+  }
+  ProxyWS.prototype = NativeWS.prototype;
+  ProxyWS.CONNECTING = NativeWS.CONNECTING;
+  ProxyWS.OPEN = NativeWS.OPEN;
+  ProxyWS.CLOSING = NativeWS.CLOSING;
+  ProxyWS.CLOSED = NativeWS.CLOSED;
+  window.WebSocket = ProxyWS;
+
+  // ---- EventSource -------------------------------------------------------
+  const NativeES = window.EventSource;
+  if (NativeES) {
+    function ProxyES(url, config) {
+      return new NativeES(httpTarget(url) || url, config);
+    }
+    ProxyES.prototype = NativeES.prototype;
+    window.EventSource = ProxyES;
+  }
+
+  // ---- sendBeacon --------------------------------------------------------
+  if (navigator.sendBeacon) {
+    const nativeBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      return nativeBeacon(httpTarget(url) || url, data);
+    };
+  }
+
+  // ---- diagnostics -------------------------------------------------------
+  //
+  // Firebase sign-in is deliberately not touched. The SDK's HTTP calls are
+  // routed like any other request, but the Google popup provider is pinned to
+  // the project's authorised origins and the bridge that hands the credential
+  // back validates the opener's origin inside a hidden iframe served from
+  // firebaseapp.com. There is no page-side hook for that check; see README.
+  window.__shellshock = {
+    proxy: true,
+    get directWebSockets() { return wsDirect; },
+    reset() { wsDirect = false; },
+  };
+})();
+
+</script>
+<script type="importmap">{"imports": {"https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/rust/pkg/render.js?315bed863": "https://shellshock-proxy.caselandon30.workers.dev/__proxy?url=https%3A%2F%2Fshellshock.io%2Frust%2Fpkg%2Frender.js%3F315bed863"}}</script>
+</head>
+<body>
+
+
 		<!-- charset and viewport first: before the loading bar shows (inc-meta.php) -->
-<meta charset="UTF-8" />
+
 <meta name="viewport" content="minimal-ui, user-scalable=no, initial-scale=1, maximum-scale=1, width=device-width" />
 <meta name="facebook-domain-verification" content="6lfua33vx0abiv1asnt9p13aac29xy" /><script>
-    var dynamicContentRoot = '';
+    var dynamicContentRoot = 'shellshock.io';
     var dynamicContentPrefix = '';
     var gtmOptions = {
         cookie_flags: 'secure;samesite=none'
@@ -311,7 +722,7 @@
             if (this.blueWizSrcAlt) {
                 blueWizLogo.src = this.blueWizSrcAlt;
             } else {
-                blueWizLogo.src = 'img/blueWizard_logo.webp';
+                blueWizLogo.src = 'https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/img/blueWizard_logo.webp';
             }
 
             blueWizLogo.style = `
@@ -781,9 +1192,9 @@
         display: none;
     }
 </style><!-- Styles & Fonts -->
-<link href="fonts/fonts.css?1796323594" rel="stylesheet">
-<link rel="stylesheet" href="fonts/fontawesome/css/all.min.css?1796323594">
-<link rel="stylesheet" href="styles/style.min.css?1796924565"><script>
+<link href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/fonts/fonts.css?1796323594" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/fonts/fontawesome/css/all.min.css?1796323594">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/styles/style.min.css?1796924565"><script>
 function storageFactory(getStorage) {
 
 	const inMemoryStorage = {};
@@ -1066,9 +1477,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <!-- Music audio tag -->
 <audio id="theAudio" preload="metadata"></audio>
 <!-- VueJS -->
-<script src="./js/vue/vue3.5.41.runtime.global.prod.js"></script><!-- home.js: synchronous so it runs before any inc_vueApp.php PHP <script>
+<script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/js/vue/vue3.5.41.runtime.global.prod.js"></script><!-- home.js: synchronous so it runs before any inc_vueApp.php PHP <script>
      block that references an extracted component or calls Vue.component -->
-<script src="js/home.js?1796924577"></script>
+<script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/js/home.js?1796924577"></script>
 <!-- tools and varibles -->
 <script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2"></script>
 <script>
@@ -1528,7 +1939,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <!-- <div class="video_ad_wrapper">
     <video id="asc_video_ad" class="video-js vjs-default-skin" controls preload="auto" width="640" height="360" muted="true" style="display: none;">
-        <source src="video/tiny.mp4" type="video/mp4" />
+        <source src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realshellshockers/video/tiny.mp4" type="video/mp4" />
     </video>
 </div> -->
 		<div id="ss_background"></div>

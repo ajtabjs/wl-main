@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+<meta charset="utf-8">
+<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realzombsio/">
+<script>
+window.ZOMBS_PROXY_ORIGIN = "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0";
+window.GAME_PROXY_ORIGINS = ["https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4", "https://zombs-proxy.caselandon30.workers.dev"];
+(() => {
+const base = "https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realzombsio/";
+const roots = new Set(["asset", "assets", "components", "css", "data", "fonts", "img", "js", "language", "maps", "models", "pkg", "rust", "s", "s2", "sound", "styles"]);
+const map = value => {
+  if (typeof value !== 'string' && !(value instanceof URL)) return value;
+  const raw = String(value);
+  const clean = raw.replace(/^\.\//, '').replace(/^\//, '');
+  if (roots.has(clean.split('/')[0])) return base + clean;
+  try {
+    const url = new URL(raw, document.baseURI);
+    if (url.origin === location.origin && roots.has(url.pathname.split('/')[1])) return base + url.pathname.slice(1) + url.search + url.hash;
+  } catch {}
+  return value;
+};
+const fetch = window.fetch.bind(window);
+window.fetch = (input, init) => fetch(input instanceof Request ? new Request(map(input.url), input) : map(input), init);
+const open = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function(method, url, ...rest) { return open.call(this, method, map(url), ...rest); };
+for (const [type, key] of [[HTMLImageElement, 'src'], [HTMLScriptElement, 'src'], [HTMLLinkElement, 'href'], [HTMLMediaElement, 'src']]) {
+  const descriptor = Object.getOwnPropertyDescriptor(type.prototype, key);
+  if (descriptor?.set) Object.defineProperty(type.prototype, key, {...descriptor, set(value) { descriptor.set.call(this, map(value)); }});
+}
+const set = Element.prototype.setAttribute;
+Element.prototype.setAttribute = function(key, value) { return set.call(this, key, /^(src|href|poster)$/i.test(key) ? map(value) : value); };
+})();
+(() => {
+  const relays = window.GAME_PROXY_ORIGINS;
+  let selected = 0;
+  let alerted = false;
+  const failed = () => {
+    if (alerted) return;
+    alerted = true;
+    alert('all proxies failed to load! please make an issue on the discord <3');
+  };
+  function targets(value) {
+    const url = new URL(value, document.baseURI);
+    const ws = url.protocol.startsWith('ws');
+    const route = url.pathname.slice(url.pathname.lastIndexOf('/'));
+    if (!['/__ws', '/__proxy', '/__servers'].includes(route)) return [];
+    const bases = relays.map(origin => ws ? origin.replace(/^http/, 'ws') : origin);
+    if (!bases.includes(url.origin + url.pathname.slice(0, -route.length))) return [];
+    const start = selected;
+    return bases.map((_, offset) => {
+      const index = (start + offset) % bases.length;
+      return { index, url: bases[index] + route + url.search };
+    });
+  }
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request;
+    const urls = targets(request ? input.url : input);
+    if (!urls.length) return nativeFetch(input, init);
+    const signal = init?.signal || (request && input.signal);
+    let error;
+    for (const target of urls) {
+      const timeout = AbortSignal.timeout(10000);
+      const options = { ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+      try {
+        const response = await nativeFetch(request ? new Request(target.url, input.clone()) : target.url, options);
+        if (response.status >= 500 || response.status === 429) throw new Error('relay unavailable');
+        selected = target.index;
+        return response;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        error = e;
+      }
+    }
+    // Optional resources can be unavailable even while gameplay is connected.
+    if (urls[0].url.includes('/__servers')) failed();
+    throw error;
+  };
+
+  const NativeWS = window.WebSocket;
+  class RelaySocket extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      this.urls = targets(url);
+      if (!this.urls.length) return new NativeWS(url, protocols);
+      this.protocols = protocols;
+      this.readyState = 0;
+      this.type = 'blob';
+      const query = new URL(url).searchParams;
+      this.probe = query.get('path') === '/ptc' || /\/game\/$/.test(query.get('url') || '');
+      this.connect();
+    }
+    get url() { return this.socket?.url || ''; }
+    get protocol() { return this.socket?.protocol || ''; }
+    get extensions() { return this.socket?.extensions || ''; }
+    get bufferedAmount() { return this.socket?.bufferedAmount || 0; }
+    get binaryType() { return this.type; }
+    set binaryType(value) {
+      this.type = value;
+      if (this.socket) this.socket.binaryType = value;
+    }
+    emit(event) {
+      this.dispatchEvent(event);
+      this['on' + event.type]?.call(this, event);
+    }
+    connect() {
+      const target = this.urls.shift();
+      const finish = event => {
+        if (this.readyState === 0) {
+          if (this.urls.length && !this.probe) return this.connect();
+          if (!this.probe) failed();
+          this.emit(new Event('error'));
+        }
+        this.readyState = 3;
+        this.emit(new CloseEvent('close', event));
+      };
+      let socket;
+      try {
+        socket = new NativeWS(target.url, this.protocols);
+      } catch {
+        queueMicrotask(() => finish({code: 1006}));
+        return;
+      }
+      this.socket = socket;
+      socket.binaryType = this.type;
+      const timer = setTimeout(() => {
+        if (this.socket !== socket || this.readyState !== 0) return;
+        this.socket = null;
+        socket.close();
+        finish({code: 1006});
+      }, 5000);
+      socket.onopen = () => {
+        clearTimeout(timer);
+        if (this.socket !== socket || this.readyState !== 0) return;
+        selected = target.index;
+        this.readyState = 1;
+        this.emit(new Event('open'));
+      };
+      socket.onmessage = event => this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
+      socket.onerror = () => {
+        if (this.socket === socket && this.readyState === 1) this.emit(new Event('error'));
+      };
+      socket.onclose = event => {
+        clearTimeout(timer);
+        if (this.socket === socket) finish(event);
+      };
+    }
+    send(data) { this.socket.send(data); }
+    close(code, reason) {
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      this.socket?.close(code, reason);
+    }
+  }
+  for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
+    RelaySocket[key] = RelaySocket.prototype[key] = NativeWS[key];
+  }
+  window.WebSocket = RelaySocket;
+})();
+
+// Client-side bridge injected into every HTML page.
+//
+//   fetch / XHR / sendBeacon / EventSource -> <relay>/__proxy?url=...
+//   WebSocket                               -> <relay>/__ws?url=...
+//
+// <relay> is this origin by default (the Worker serves the rip). If the rip is
+// published on a static host instead, __config.js sets window.ZOMBS_PROXY_ORIGIN
+// to the Worker URL and every relayed request crosses origins.
+//
+// zombs.io resolves its game servers from the `servers` block in index.html and
+// opens wss://<hostname>:<port> with no path. Those hosts are *.eggs.gg, so the
+// socket rule is "zombs.io or eggs.gg", while HTTP only ever goes to zombs.io.
+(() => {
+  if (window.__ZOMBS_PROXY__) return;
+  window.__ZOMBS_PROXY__ = true;
+
+  const SELF = location.host;
+  const HTTP_ZONES = /(^|\.)zombs\.io$/i;
+  const WS_ZONES = /(^|\.)(zombs\.io|eggs\.gg)$/i;
+  const HTTP_PREFIX = '/__proxy?url=';
+  const WS_PREFIX = '/__ws?url=';
+
+  const CONFIGURED = String(window.ZOMBS_PROXY_ORIGIN || '').replace(/\/+$/, '');
+  const HTTP_ORIGIN = CONFIGURED || location.origin;
+  const WS_CONFIGURED = String(window.ZOMBS_WS_ORIGIN || '').replace(/\/+$/, '');
+  const WS_ORIGIN = (WS_CONFIGURED || HTTP_ORIGIN).replace(/^http/i, 'ws');
+
+  let wsDirect = false;
+
+  const absolute = (u) => {
+    try { return new URL(String(u), location.href); } catch { return null; }
+  };
+
+  const httpTarget = (u) => {
+    const x = absolute(u);
+    if (!x || !HTTP_ZONES.test(x.hostname) || x.host === SELF) return null;
+    if (x.protocol !== 'http:' && x.protocol !== 'https:') return null;
+    return HTTP_ORIGIN + HTTP_PREFIX + encodeURIComponent(x.href);
+  };
+
+  const wsTarget = (u) => {
+    const x = absolute(u);
+    if (!x || !WS_ZONES.test(x.hostname) || x.host === SELF) return null;
+    if (x.protocol !== 'ws:' && x.protocol !== 'wss:') return null;
+    if (x.protocol === 'ws:' && (x.port === '443' || !x.port)) { x.protocol = 'wss:'; x.port = ''; }
+    return WS_ORIGIN + WS_PREFIX + encodeURIComponent(x.href);
+  };
+
+  // ---- fetch -------------------------------------------------------------
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    let url = null;
+    if (typeof input === 'string' || input instanceof URL) url = String(input);
+    else if (input instanceof Request) url = input.url;
+
+    const mapped = url ? httpTarget(url) : null;
+    if (mapped) {
+      try {
+        if (input instanceof Request) {
+          const copy = input.clone();
+          return nativeFetch(new Request(mapped, {
+            method: copy.method,
+            headers: copy.headers,
+            body: copy.body,
+            mode: 'cors',
+            credentials: 'include',
+            redirect: copy.redirect,
+            signal: copy.signal,
+            duplex: 'half',
+          }));
+        }
+        return nativeFetch(mapped, Object.assign({}, init || {}, {
+          mode: 'cors',
+          credentials: 'include',
+        }));
+      } catch {
+        return nativeFetch(mapped);
+      }
+    }
+    return nativeFetch(input, init);
+  };
+
+  // ---- XMLHttpRequest ----------------------------------------------------
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  const proxiedXhr = new WeakSet();
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    const mapped = httpTarget(url);
+    if (mapped) proxiedXhr.add(this);
+    return xhrOpen.call(this, method, mapped || url, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (proxiedXhr.has(this)) {
+      try { this.withCredentials = true; } catch {}
+    }
+    return xhrSend.apply(this, args);
+  };
+
+  // ---- WebSocket ---------------------------------------------------------
+  // If the relay cannot reach a game server, fall back to connecting straight to
+  // it — on some networks eggs.gg is reachable when a Worker is not.
+  const NativeWS = window.WebSocket;
+  function ProxyWS(url, protocols) {
+    const direct = wsDirect ? null : wsTarget(url);
+    const socket = protocols === undefined
+      ? new NativeWS(direct || url)
+      : new NativeWS(direct || url, protocols);
+
+    if (direct && !window.GAME_PROXY_ORIGINS) {
+      let opened = false;
+      socket.addEventListener('open', () => { opened = true; });
+      socket.addEventListener('error', () => { if (!opened) wsDirect = true; });
+      socket.addEventListener('close', () => { if (!opened) wsDirect = true; });
+    }
+    return socket;
+  }
+  ProxyWS.prototype = NativeWS.prototype;
+  ProxyWS.CONNECTING = NativeWS.CONNECTING;
+  ProxyWS.OPEN = NativeWS.OPEN;
+  ProxyWS.CLOSING = NativeWS.CLOSING;
+  ProxyWS.CLOSED = NativeWS.CLOSED;
+  window.WebSocket = ProxyWS;
+
+  // ---- EventSource -------------------------------------------------------
+  const NativeES = window.EventSource;
+  if (NativeES) {
+    function ProxyES(url, config) {
+      return new NativeES(httpTarget(url) || url, config);
+    }
+    ProxyES.prototype = NativeES.prototype;
+    window.EventSource = ProxyES;
+  }
+
+  // ---- sendBeacon --------------------------------------------------------
+  if (navigator.sendBeacon) {
+    const nativeBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      return nativeBeacon(httpTarget(url) || url, data);
+    };
+  }
+
+  // ---- diagnostics -------------------------------------------------------
+  window.__zombs = {
+    proxy: true,
+    get directWebSockets() { return wsDirect; },
+    reset() { wsDirect = false; },
+  };
+})();
+
+</script>
+
+
+
+        
+        <title>ZOMBS.io | Build. Defend. Survive.</title>
+                    <script type="text/javascript">
+                window.nitroAds = window.nitroAds || {
+                    createAd: function() {
+                        window.nitroAds.queue.push(['createAd', arguments]);
+                    },
+                    queue: []
+                };
+            </script>
+            <script async type="text/javascript" src="https://s.nitropay.com/ads-324.js"></script>
+                                <link rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Hammersmith+One|Open+Sans:400,600">
+            <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realzombsio/asset/app.css?1795725824">
+        
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:site" content="@ZOMBSio">
+    <meta name="og:title" content="ZOMBS.io | Build. Defend. Survive.">
+    <meta name="og:description" content="Play ZOMBS.io - a new Zombie tower defense game. Build your base and defend it against zombies at night!">
+    <meta name="og:image" content="http://zombs.io/asset/image/misc/twitter-card.png">
+    </head>
+
+    <body>
+            <div id="hud-intro" class="hud-intro">
+                                        <span class="hud-intro-stone" style="top:45%;left:33%;"></span>
+                                <span class="hud-intro-stone" style="top:23%;left:66%;"></span>
+                                <span class="hud-intro-stone" style="top:72%;left:18%;"></span>
+                                <span class="hud-intro-stone" style="top:83%;left:83%;"></span>
+                <div class="hud-intro-wrapper">
+            <h1>ZOMBS<small>.io</small></h1>
+            <h2>Build. Defend. Survive.</h2>
+            <div class="hud-intro-main">
+                <div class="hud-intro-left">
+                    <div class="ad-unit ad-unit-medrec ad-unit-medrec-atf" style="margin:0 0 20px;">
+                        <div id="ad-medrec-1"></div>
+                        <script type="text/javascript">
+                            window.nitroAds.createAd('ad-medrec-1', {
+                                refreshLimit: 10,
+                                refreshTime: 30,
+                                report: {
+                                    enabled: true,
+                                    wording: 'Report Ad',
+                                    position: 'fixed-bottom-right'
+                                },
+                                sizes: [[300, 250]]
+                            });
+                        </script>
+                    </div>
+                    <a href="https://goo.gl/fB2YYf" target="_blank" style="display:block;width:300px;height:180px;background:url("http://zombsroyale.io/asset/image/twitter-card.jpg") no-repeat top center;background-size:cover;border-radius:4px;"></a>
+                </div>
+                <div class="hud-intro-form">
+                    <input type="text" class="hud-intro-name" maxlength="16" placeholder="Your nickname...">
+                                        <select class="hud-intro-server">
+                                                    <optgroup label="US East">
+                                                                                                                                                                                                                        <option value="v1001">US East #1 [Full]</option>
+                                                                                                                                                                                                                        <option value="v1002" selected>US East #2 [Medium]</option>
+                                                                                                                                            <option value="v1003">US East #3 [Low]</option>
+                                                                                                                                            <option value="v1004">US East #4 [Low]</option>
+                                                                                                                                            <option value="v1005">US East #5 [Low]</option>
+                                                                                                                                            <option value="v1006">US East #6 [Low]</option>
+                                                                                                                                            <option value="v1007">US East #7 [Low]</option>
+                                                                                                                                            <option value="v1008">US East #8 [Low]</option>
+                                                            </optgroup>
+                                                    <optgroup label="US West">
+                                                                                                                                            <option value="v2001">US West #1 [Low]</option>
+                                                                                                                                            <option value="v2002">US West #2 [Low]</option>
+                                                                                                                                            <option value="v2003">US West #3 [Low]</option>
+                                                            </optgroup>
+                                                    <optgroup label="Europe">
+                                                                                                                                            <option value="v5001">Europe #1 [Low]</option>
+                                                                                                                                            <option value="v5002">Europe #2 [Low]</option>
+                                                                                                                                            <option value="v5003">Europe #3 [Low]</option>
+                                                                                                                                            <option value="v5004">Europe #4 [Low]</option>
+                                                                                                                                            <option value="v5005">Europe #5 [Low]</option>
+                                                                                                                                            <option value="v5006">Europe #6 [Low]</option>
+                                                                                                                                            <option value="v5007">Europe #7 [Low]</option>
+                                                            </optgroup>
+                                                    <optgroup label="Asia">
+                                                                                                                                            <option value="v3001">Asia #1 [Low]</option>
+                                                            </optgroup>
+                                                    <optgroup label="Australia">
+                                                                                                                                            <option value="v4001">Australia #1 [Low]</option>
+                                                                                                                                            <option value="v4002">Australia #2 [Low]</option>
+                                                            </optgroup>
+                                            </select>
+                    <button type="submit" class="btn btn-green hud-intro-play">Play</button>
+                    <span class="hud-intro-error"></span>
+                    <label>
+                        <input type="checkbox" class="hud-intro-canvas" name="canvas" value="true">
+                        <span>Disable GPU Acceleration</span>
+                    </label>
+                </div>
+                <div class="hud-intro-guide">
+                    <div class="hud-intro-guide-changelog">
+                        <h3>New Features</h3>
+                        <small>July 9, 2017</small>
+                        <p>New spell: <strong>Heal Towers</strong>. Cast an AOE spell that heals your towers for a short period of time to defend against tough waves!</p>
+                        <a href="/changelog" class="hud-name-changelog-preview" target="_blank"></a>
+                        <a href="/changelog" class="hud-name-changelog-full" target="_blank">View changelog</a>
+                    </div>
+                    <h3>Essentials</h3>
+                    <ul class="hud-intro-guide-hints">
+                        <li><span class="hud-intro-guide-icon hud-intro-guide-base"></span> Build a gold stash to establish your base and start defending.</li>
+                        <li><span class="hud-intro-guide-icon hud-intro-guide-resources"></span> Collect resources with your pickaxe to upgrade your base.</li>
+                        <li><span class="hud-intro-guide-icon hud-intro-guide-towers"></span> Build towers to defend against zombies.</li>
+                        <li><span class="hud-intro-guide-icon hud-intro-guide-gold-mine"></span> Build gold mines to generate gold and upgrade your buildings.</li>
+                        <li><span class="hud-intro-guide-icon hud-intro-guide-shop"></span> Use the Shop to buy weapons and upgrade them.</li>
+                    </ul>
+                    <h3>How to Play</h3>
+                    <p>Gather WOOD and STONE to build your base. Place your GOLD when you are ready - Zombies will now attack at night. Make sure to build GOLD MINES (to generate gold), TOWERS and WALLS to defend against Zombies. With gold, you can upgrade your GOLD STASH, which lets you upgrade your TOWERS & WALLS to become stronger. WIth gold, you can also access the SHOP (B) to buy new PICKAXE and other weapons.</p>
+                    <h3>Controls</h3>
+                    <ul class="hud-intro-guide-controls">
+                        <li>Movement: <strong>W, A, S, D</strong></li>
+                        <li>Turn: <strong>Mouse</strong></li>
+                        <li>Gather/Attack/Build: <strong>Left-Click</strong></li>
+                        <li>Unselect: <strong>Esc or Right-Click</strong></li>
+                        <li>Auto-Attack: <strong>Space</strong></li>
+                        <li>Quick Upgrade: <strong>E</strong></li>
+                        <li>Quick Sell: <strong>T</strong></li>
+                        <li>Quick Heal: <strong>F</strong></li>
+                        <li>Upgrade All: <strong>Hold Shift or Alt</strong></li>
+                        <li>Cycle Weapons: <strong>Q</strong></li>
+                        <li>Shop Menu: <strong>B</strong></li>
+                        <li>Party Menu: <strong>P</strong></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="ad-unit ad-unit-leaderboard ad-unit-leaderboard-atf">
+                <div id="ad-leaderboard-1"></div>
+            </div>
+        </div>
+        <div class="hud-intro-footer">
+            <span>&copy; 2026 ZOMBS.io</span>
+            <a href="https://www.reddit.com/r/Zombsio/" target="_blank">Reddit</a>
+            <a href="/changelog" target="_blank">Changelog</a>
+            <a href="/privacy" target="_blank">Privacy Policy</a>
+        </div>
+        <div class="hud-intro-corner-top-left">
+            <div class="hud-intro-youtuber">
+                <h3>Featured YouTuber:</h3>
+                <a href="https://www.youtube.com/watch?v=Sl-zPvjGiME" target="_blank">AbooTGamer</a>
+            </div>
+        </div>
+        <div class="hud-intro-corner-top-right">
+            <div class="hud-intro-leaderboard">
+                <h3>Top <select name="category" class="hud-intro-leaderboard-category"><option value="wave">Wave</option><option value="score">Score</option></select> For <select name="time" class="hud-intro-leaderboard-time"><option value="24h">Today</option><option value="7d">This Week</option><option value="all">All Time</option></select></h3>
+                <div class="hud-intro-leaderboard-parties">
+                                            <div class="hud-leaderboard-party">thaiduong &mdash; <strong>213</strong></div>
+                                            <div class="hud-leaderboard-party">Player, COMING SOON!, hshs, ʜɪ͢͢͢ᴛ &mdash; <strong>206</strong></div>
+                                            <div class="hud-leaderboard-party">ƁԼƛƇƘӇƠԼЄ, ƁԼƛƇƘӇƠԼЄ, ƁԼƛƇƘӇƠԼЄ, ƁԼƛƇƘӇƠԼЄ &mdash; <strong>185</strong></div>
+                                            <div class="hud-leaderboard-party">COMING SOON!, Player, Player, cat &mdash; <strong>178</strong></div>
+                                            <div class="hud-leaderboard-party">YourFather, kriyos, kriyos, YourFather &mdash; <strong>178</strong></div>
+                                    </div>
+            </div>
+        </div>
+        <div class="hud-intro-corner-bottom-left">
+            <div class="hud-intro-social">
+                <p>Come chat with us on Discord and get instant updates for new features on Twitter/Facebook!</p>
+                <a href="https://discord.gg/CuKpMMP" target="_blank" class="btn btn-discord hud-name-social-discord"></a>
+                <a href="https://twitter.com/intent/follow?original_referer=http%3A%2F%2Fzombs.io%2F&amp;ref_src=twsrc%5Etfw&amp;screen_name=ZOMBSio&amp;tw_p=followbutton" target="_blank" class="btn btn-twitter hud-name-social-twitter"></a>
+                <a href="https://www.facebook.com/zombsio/" target="_blank" class="btn btn-facebook hud-name-social-facebook"></a>
+                <a href="https://www.youtube.com/channel/UCo9aJFjNTFxXaxg2UxGsBUA?sub_confirmation=1" target="_blank" class="btn btn-youtube hud-name-social-youtube"></a>
+            </div>
+        </div>
+        <div class="hud-intro-corner-bottom-right">
+            <div class="hud-intro-more-games">
+                <a href="http://iogames.space/" target="_blank">More IO Games</a>
+            </div>
+        </div>
+    </div>
+        <script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realzombsio/asset/sentry.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realzombsio/asset/app.js?1795725833"></script>
+    <script>
+        Sentry.init({
+            dsn: 'https://0682fea007384f2290dae5ab4b2bf78c@sentry.end.gg/3',
+            environment: 'prod',
+            release: 'unknown',
+            maxBreadcrumbs: 0,
+            instrument: false,
+            whitelistUrls: [
+                'http://zombs.io',
+                'https://zombs.io'
+            ],
+            beforeSend: function(e, hint) {
+                var rewriteErrors = {
+                    'Cannot enlarge memory arrays': 'Exhausted available memory limit while running game...',
+                    'out of memory': 'Exhausted available memory limit while running game...'
+                };
+
+                for (var originalMatch in rewriteErrors) {
+                    if (e.message && e.message.indexOf(originalMatch) > -1) {
+                        e.message = rewriteErrors[originalMatch];
+                        break;
+                    }
+                }
+
+                Sentry.trackedErrors = 'trackedErrors' in Sentry ? Sentry.trackedErrors + 1 : 1;
+
+                if (Sentry.trackedErrors > 10) {
+                    return null;
+                }
+
+                return e;
+            }
+        });
+
+        var game = new Game({
+            stage: 'prod',
+            servers: {"v1001":{"id":"v1001","region":"US East","name":"US East #1","hostname":"zombs-2d4c041c-0.eggs.gg","ipAddress":"45.76.4.28","port":443,"fallbackPort":443,"selected":false},"v1002":{"id":"v1002","region":"US East","name":"US East #2","hostname":"zombs-2d4dcbcc-0.eggs.gg","ipAddress":"45.77.203.204","port":443,"fallbackPort":443,"selected":true},"v1003":{"id":"v1003","region":"US East","name":"US East #3","hostname":"zombs-2d4dc896-0.eggs.gg","ipAddress":"45.77.200.150","port":443,"fallbackPort":443,"selected":false},"v1004":{"id":"v1004","region":"US East","name":"US East #4","hostname":"zombs-689ce185-0.eggs.gg","ipAddress":"104.156.225.133","port":443,"fallbackPort":443,"selected":false},"v1005":{"id":"v1005","region":"US East","name":"US East #5","hostname":"zombs-2d4d95e0-0.eggs.gg","ipAddress":"45.77.149.224","port":443,"fallbackPort":443,"selected":false},"v1006":{"id":"v1006","region":"US East","name":"US East #6","hostname":"zombs-adc77b4d-0.eggs.gg","ipAddress":"173.199.123.77","port":443,"fallbackPort":443,"selected":false},"v1007":{"id":"v1007","region":"US East","name":"US East #7","hostname":"zombs-2d4ca620-0.eggs.gg","ipAddress":"45.76.166.32","port":443,"fallbackPort":443,"selected":false},"v1008":{"id":"v1008","region":"US East","name":"US East #8","hostname":"zombs-951c3ac1-0.eggs.gg","ipAddress":"149.28.58.193","port":443,"fallbackPort":443,"selected":false},"v2001":{"id":"v2001","region":"US West","name":"US West #1","hostname":"zombs-951c5784-0.eggs.gg","ipAddress":"149.28.87.132","port":443,"fallbackPort":443,"selected":false},"v2002":{"id":"v2002","region":"US West","name":"US West #2","hostname":"zombs-2d4c44d2-0.eggs.gg","ipAddress":"45.76.68.210","port":443,"fallbackPort":443,"selected":false},"v2003":{"id":"v2003","region":"US West","name":"US West #3","hostname":"zombs-6c3ddbf4-0.eggs.gg","ipAddress":"108.61.219.244","port":443,"fallbackPort":443,"selected":false},"v5001":{"id":"v5001","region":"Europe","name":"Europe #1","hostname":"zombs-50f01305-0.eggs.gg","ipAddress":"80.240.19.5","port":443,"fallbackPort":443,"selected":false},"v5002":{"id":"v5002","region":"Europe","name":"Europe #2","hostname":"zombs-2d4d3541-0.eggs.gg","ipAddress":"45.77.53.65","port":443,"fallbackPort":443,"selected":false},"v5003":{"id":"v5003","region":"Europe","name":"Europe #3","hostname":"zombs-5fb3a70c-0.eggs.gg","ipAddress":"95.179.167.12","port":443,"fallbackPort":443,"selected":false},"v5004":{"id":"v5004","region":"Europe","name":"Europe #4","hostname":"zombs-5fb3a361-0.eggs.gg","ipAddress":"95.179.163.97","port":443,"fallbackPort":443,"selected":false},"v5005":{"id":"v5005","region":"Europe","name":"Europe #5","hostname":"zombs-88f4532c-0.eggs.gg","ipAddress":"136.244.83.44","port":443,"fallbackPort":443,"selected":false},"v5006":{"id":"v5006","region":"Europe","name":"Europe #6","hostname":"zombs-2d209ed2-0.eggs.gg","ipAddress":"45.32.158.210","port":443,"fallbackPort":443,"selected":false},"v5007":{"id":"v5007","region":"Europe","name":"Europe #7","hostname":"zombs-5fb3a911-0.eggs.gg","ipAddress":"95.179.169.17","port":443,"fallbackPort":443,"selected":false},"v3001":{"id":"v3001","region":"Asia","name":"Asia #1","hostname":"zombs-2d4df94b-0.eggs.gg","ipAddress":"45.77.249.75","port":443,"fallbackPort":443,"selected":false},"v4001":{"id":"v4001","region":"Australia","name":"Australia #1","hostname":"zombs-951cb6a1-0.eggs.gg","ipAddress":"149.28.182.161","port":443,"fallbackPort":443,"selected":false},"v4002":{"id":"v4002","region":"Australia","name":"Australia #2","hostname":"zombs-951ca5c7-0.eggs.gg","ipAddress":"149.28.165.199","port":443,"fallbackPort":443,"selected":false}},
+            userGroup: 3
+        });
+
+        game.init(function() {
+            game.assetManager.load([{"name":"\/asset\/image\/map\/map-grass.png","url":"\/asset\/image\/map\/map-grass.png"},{"name":"\/asset\/image\/map\/map-stone.svg","url":"\/asset\/image\/map\/map-stone.svg"},{"name":"\/asset\/image\/map\/map-tree.svg","url":"\/asset\/image\/map\/map-tree.svg"},{"name":"\/asset\/image\/ui\/ui-time-bar.png","url":"\/asset\/image\/ui\/ui-time-bar.png"},{"name":"\/asset\/image\/misc\/changelog-9july-preview.png","url":"\/asset\/image\/misc\/changelog-9july-preview.png"},{"name":"\/asset\/image\/misc\/discord-icon.png","url":"\/asset\/image\/misc\/discord-icon.png"},{"name":"\/asset\/image\/misc\/facebook-icon.png","url":"\/asset\/image\/misc\/facebook-icon.png"},{"name":"\/asset\/image\/misc\/twitter-card.png","url":"\/asset\/image\/misc\/twitter-card.png"},{"name":"\/asset\/image\/misc\/twitter-icon.png","url":"\/asset\/image\/misc\/twitter-icon.png"},{"name":"\/asset\/image\/misc\/youtube-icon-btn.png","url":"\/asset\/image\/misc\/youtube-icon-btn.png"},{"name":"\/asset\/image\/misc\/youtube-icon.png","url":"\/asset\/image\/misc\/youtube-icon.png"},{"name":"\/asset\/image\/ui\/icons\/icons-party.svg","url":"\/asset\/image\/ui\/icons\/icons-party.svg"},{"name":"\/asset\/image\/ui\/icons\/icons-settings.svg","url":"\/asset\/image\/ui\/icons\/icons-settings.svg"},{"name":"\/asset\/image\/ui\/icons\/icons-shop.svg","url":"\/asset\/image\/ui\/icons\/icons-shop.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-arrow-tower.svg","url":"\/asset\/image\/ui\/entities\/entities-arrow-tower.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-bomb-tower.svg","url":"\/asset\/image\/ui\/entities\/entities-bomb-tower.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-cannon-tower.svg","url":"\/asset\/image\/ui\/entities\/entities-cannon-tower.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-door.svg","url":"\/asset\/image\/ui\/entities\/entities-door.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-gold-mine.svg","url":"\/asset\/image\/ui\/entities\/entities-gold-mine.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-gold-stash.svg","url":"\/asset\/image\/ui\/entities\/entities-gold-stash.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-harvester.svg","url":"\/asset\/image\/ui\/entities\/entities-harvester.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-mage-tower.svg","url":"\/asset\/image\/ui\/entities\/entities-mage-tower.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-melee-tower.svg","url":"\/asset\/image\/ui\/entities\/entities-melee-tower.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-slow-trap.svg","url":"\/asset\/image\/ui\/entities\/entities-slow-trap.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-stone.svg","url":"\/asset\/image\/ui\/entities\/entities-stone.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-tree.svg","url":"\/asset\/image\/ui\/entities\/entities-tree.svg"},{"name":"\/asset\/image\/ui\/entities\/entities-wall.svg","url":"\/asset\/image\/ui\/entities\/entities-wall.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-projectile.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-projectile.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t1-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t1-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t1-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t1-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t2-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t2-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t2-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t2-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t3-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t3-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t3-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t3-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t4-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t4-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t4-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t4-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t5-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t5-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t5-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t5-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t6-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t6-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t6-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t6-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t7-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t7-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t7-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t7-head.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t8-base.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t8-base.svg"},{"name":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t8-head.svg","url":"\/asset\/image\/entity\/arrow-tower\/arrow-tower-t8-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-projectile.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-projectile.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t1-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t1-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t1-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t1-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t2-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t2-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t2-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t2-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t3-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t3-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t3-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t3-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t4-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t4-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t4-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t4-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t5-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t5-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t5-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t5-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t6-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t6-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t6-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t6-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t7-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t7-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t7-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t7-head.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t8-base.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t8-base.svg"},{"name":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t8-head.svg","url":"\/asset\/image\/entity\/bomb-tower\/bomb-tower-t8-head.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bomb-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bomb-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-bow-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-bow-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-hat-horns.svg","url":"\/asset\/image\/ui\/inventory\/inventory-hat-horns.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-heal-towers-spell.svg","url":"\/asset\/image\/ui\/inventory\/inventory-heal-towers-spell.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-health-potion.svg","url":"\/asset\/image\/ui\/inventory\/inventory-health-potion.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-invulnerable.svg","url":"\/asset\/image\/ui\/inventory\/inventory-invulnerable.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t8.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-carl-t8.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-ghost-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-ghost-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-health-potion.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-health-potion.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t8.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pet-miner-t8.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-pickaxe-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t10.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t10.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t8.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t8.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-shield-t9.svg","url":"\/asset\/image\/ui\/inventory\/inventory-shield-t9.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t1.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t1.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t2.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t2.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t3.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t3.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t4.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t4.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t5.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t5.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t6.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t6.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-spear-t7.svg","url":"\/asset\/image\/ui\/inventory\/inventory-spear-t7.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-timeout.svg","url":"\/asset\/image\/ui\/inventory\/inventory-timeout.svg"},{"name":"\/asset\/image\/ui\/inventory\/inventory-whistle.svg","url":"\/asset\/image\/ui\/inventory\/inventory-whistle.svg"},{"name":"\/asset\/image\/entity\/door\/door-t1-base.svg","url":"\/asset\/image\/entity\/door\/door-t1-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t2-base.svg","url":"\/asset\/image\/entity\/door\/door-t2-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t3-base.svg","url":"\/asset\/image\/entity\/door\/door-t3-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t4-base.svg","url":"\/asset\/image\/entity\/door\/door-t4-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t5-base.svg","url":"\/asset\/image\/entity\/door\/door-t5-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t6-base.svg","url":"\/asset\/image\/entity\/door\/door-t6-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t7-base.svg","url":"\/asset\/image\/entity\/door\/door-t7-base.svg"},{"name":"\/asset\/image\/entity\/door\/door-t8-base.svg","url":"\/asset\/image\/entity\/door\/door-t8-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t1-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t1-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t1-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t1-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t2-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t2-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t2-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t2-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t3-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t3-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t3-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t3-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t4-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t4-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t4-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t4-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t5-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t5-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t5-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t5-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t6-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t6-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t6-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t6-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t7-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t7-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t7-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t7-head.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t8-base.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t8-base.svg"},{"name":"\/asset\/image\/entity\/gold-mine\/gold-mine-t8-head.svg","url":"\/asset\/image\/entity\/gold-mine\/gold-mine-t8-head.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t1-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t1-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t2-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t2-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t3-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t3-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t4-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t4-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t5-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t5-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t6-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t6-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t7-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t7-base.svg"},{"name":"\/asset\/image\/entity\/gold-stash\/gold-stash-t8-base.svg","url":"\/asset\/image\/entity\/gold-stash\/gold-stash-t8-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t1-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t1-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t1-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t1-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t1-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t1-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t2-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t2-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t2-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t2-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t2-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t2-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t3-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t3-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t3-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t3-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t3-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t3-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t4-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t4-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t4-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t4-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t4-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t4-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t5-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t5-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t5-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t5-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t5-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t5-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t6-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t6-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t6-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t6-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t6-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t6-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t7-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t7-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t7-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t7-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t7-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t7-head.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t8-base.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t8-base.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t8-claw.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t8-claw.svg"},{"name":"\/asset\/image\/entity\/harvester\/harvester-t8-head.svg","url":"\/asset\/image\/entity\/harvester\/harvester-t8-head.svg"},{"name":"\/asset\/image\/entity\/hat-horns\/hat-horns-base.svg","url":"\/asset\/image\/entity\/hat-horns\/hat-horns-base.svg"},{"name":"\/asset\/image\/entity\/heal-towers-spell\/heal-towers-spell-particle.svg","url":"\/asset\/image\/entity\/heal-towers-spell\/heal-towers-spell-particle.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-projectile.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-projectile.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t1-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t1-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t1-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t1-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t2-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t2-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t2-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t2-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t3-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t3-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t3-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t3-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t4-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t4-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t4-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t4-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t5-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t5-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t5-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t5-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t6-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t6-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t6-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t6-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t7-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t7-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t7-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t7-head.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t8-base.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t8-base.svg"},{"name":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t8-head.svg","url":"\/asset\/image\/entity\/cannon-tower\/cannon-tower-t8-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-projectile.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-projectile.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t1-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t1-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t1-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t1-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t2-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t2-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t2-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t2-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t3-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t3-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t3-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t3-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t4-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t4-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t4-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t4-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t5-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t5-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t5-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t5-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t6-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t6-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t6-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t6-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t7-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t7-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t7-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t7-head.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t8-base.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t8-base.svg"},{"name":"\/asset\/image\/entity\/mage-tower\/mage-tower-t8-head.svg","url":"\/asset\/image\/entity\/mage-tower\/mage-tower-t8-head.svg"},{"name":"\/asset\/image\/entity\/neutral\/neutral-t1-base.svg","url":"\/asset\/image\/entity\/neutral\/neutral-t1-base.svg"},{"name":"\/asset\/image\/entity\/neutral\/neutral-t1-weapon.svg","url":"\/asset\/image\/entity\/neutral\/neutral-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/neutral-camp\/neutral-camp-base.svg","url":"\/asset\/image\/entity\/neutral-camp\/neutral-camp-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t1-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t2-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t3-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t4-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t5-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t6-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t7-middle.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-base.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-base.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-head.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-head.svg"},{"name":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-middle.svg","url":"\/asset\/image\/entity\/melee-tower\/melee-tower-t8-middle.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t1-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t1-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t1-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t2-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t2-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t2-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t3-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t3-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t3-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t4-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t4-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t4-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t5-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t5-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t5-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t6-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t6-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t6-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t7-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t7-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t7-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t8-base.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t8-base.svg"},{"name":"\/asset\/image\/entity\/pet-carl\/pet-carl-t8-weapon.svg","url":"\/asset\/image\/entity\/pet-carl\/pet-carl-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-ghost\/pet-ghost-projectile.svg","url":"\/asset\/image\/entity\/pet-ghost\/pet-ghost-projectile.svg"},{"name":"\/asset\/image\/entity\/pet-ghost\/pet-ghost-t1-base.svg","url":"\/asset\/image\/entity\/pet-ghost\/pet-ghost-t1-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t1-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t1-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t1-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t2-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t2-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t2-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t3-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t3-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t3-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t4-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t4-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t4-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t5-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t5-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t5-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t6-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t6-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t6-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t7-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t7-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t7-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t8-base.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t8-base.svg"},{"name":"\/asset\/image\/entity\/pet-miner\/pet-miner-t8-weapon.svg","url":"\/asset\/image\/entity\/pet-miner\/pet-miner-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/player\/player-base.svg","url":"\/asset\/image\/entity\/player\/player-base.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-hands.svg","url":"\/asset\/image\/entity\/player\/player-bomb-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t1.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t1.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t2.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t2.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t3.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t3.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t4.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t4.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t5.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t5.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t6.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t6.svg"},{"name":"\/asset\/image\/entity\/player\/player-bomb-t7.svg","url":"\/asset\/image\/entity\/player\/player-bomb-t7.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t1-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t1-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t1.svg","url":"\/asset\/image\/entity\/player\/player-bow-t1.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t2-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t2-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t2.svg","url":"\/asset\/image\/entity\/player\/player-bow-t2.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t3-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t3-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t3.svg","url":"\/asset\/image\/entity\/player\/player-bow-t3.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t4-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t4-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t4.svg","url":"\/asset\/image\/entity\/player\/player-bow-t4.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t5-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t5-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t5.svg","url":"\/asset\/image\/entity\/player\/player-bow-t5.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t6-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t6-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t6.svg","url":"\/asset\/image\/entity\/player\/player-bow-t6.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t7-hands.svg","url":"\/asset\/image\/entity\/player\/player-bow-t7-hands.svg"},{"name":"\/asset\/image\/entity\/player\/player-bow-t7.svg","url":"\/asset\/image\/entity\/player\/player-bow-t7.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t1.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t1.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t2.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t2.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t3.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t3.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t4.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t4.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t5.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t5.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t6.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t6.svg"},{"name":"\/asset\/image\/entity\/player\/player-pickaxe-t7.svg","url":"\/asset\/image\/entity\/player\/player-pickaxe-t7.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t1.svg","url":"\/asset\/image\/entity\/player\/player-spear-t1.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t2.svg","url":"\/asset\/image\/entity\/player\/player-spear-t2.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t3.svg","url":"\/asset\/image\/entity\/player\/player-spear-t3.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t4.svg","url":"\/asset\/image\/entity\/player\/player-spear-t4.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t5.svg","url":"\/asset\/image\/entity\/player\/player-spear-t5.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t6.svg","url":"\/asset\/image\/entity\/player\/player-spear-t6.svg"},{"name":"\/asset\/image\/entity\/player\/player-spear-t7.svg","url":"\/asset\/image\/entity\/player\/player-spear-t7.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t1-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t1-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t2-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t2-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t3-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t3-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t4-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t4-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t5-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t5-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t6-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t6-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t7-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t7-base.svg"},{"name":"\/asset\/image\/entity\/wall\/wall-t8-base.svg","url":"\/asset\/image\/entity\/wall\/wall-t8-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t1-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t1-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t2-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t2-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t3-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t3-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t4-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t4-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t5-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t5-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t6-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t6-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t7-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t7-base.svg"},{"name":"\/asset\/image\/entity\/slow-trap\/slow-trap-t8-base.svg","url":"\/asset\/image\/entity\/slow-trap\/slow-trap-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t1-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t10-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t10-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t10-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t10-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t2-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t2-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t2-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t3-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t3-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t3-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t4-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t4-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t4-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t5-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t5-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t5-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t6-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t6-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t6-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t7-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t7-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t7-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t8-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t8-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t9-base.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t9-base.svg"},{"name":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t9-weapon.svg","url":"\/asset\/image\/entity\/zombie-blue\/zombie-blue-t9-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t1-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t10-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t10-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t10-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t10-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t2-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t2-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t2-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t3-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t3-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t3-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t4-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t4-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t4-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t5-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t5-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t5-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t6-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t6-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t6-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t7-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t7-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t7-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t8-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t8-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t9-base.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t9-base.svg"},{"name":"\/asset\/image\/entity\/zombie-green\/zombie-green-t9-weapon.svg","url":"\/asset\/image\/entity\/zombie-green\/zombie-green-t9-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-boss\/zombie-boss-t1-base.svg","url":"\/asset\/image\/entity\/zombie-boss\/zombie-boss-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-boss\/zombie-boss-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-boss\/zombie-boss-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t1-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t10-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t10-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t10-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t10-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t2-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t2-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t2-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t3-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t3-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t3-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t4-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t4-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t4-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t5-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t5-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t5-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t6-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t6-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t6-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t7-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t7-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t7-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t8-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t8-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t9-base.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t9-base.svg"},{"name":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t9-weapon.svg","url":"\/asset\/image\/entity\/zombie-orange\/zombie-orange-t9-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t1-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t10-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t10-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t10-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t10-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t2-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t2-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t2-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t3-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t3-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t3-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t4-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t4-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t4-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t5-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t5-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t5-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t6-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t6-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t6-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t7-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t7-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t7-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t8-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t8-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t9-base.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t9-base.svg"},{"name":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t9-weapon.svg","url":"\/asset\/image\/entity\/zombie-purple\/zombie-purple-t9-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-base.svg","url":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-bow-hands.svg","url":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-bow-hands.svg"},{"name":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-bow.svg","url":"\/asset\/image\/entity\/zombie-ranged-green\/zombie-ranged-green-t1-bow.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t1-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t10-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t10-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t10-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t10-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t2-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t2-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t2-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t2-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t3-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t3-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t3-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t3-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t4-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t4-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t4-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t4-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t5-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t5-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t5-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t5-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t6-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t6-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t6-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t6-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t7-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t7-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t7-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t7-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t8-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t8-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t8-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t8-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t9-base.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t9-base.svg"},{"name":"\/asset\/image\/entity\/zombie-red\/zombie-red-t9-weapon.svg","url":"\/asset\/image\/entity\/zombie-red\/zombie-red-t9-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t1-base.svg","url":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t1-base.svg"},{"name":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t1-weapon.svg","url":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t1-weapon.svg"},{"name":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t10-base.svg","url":"\/asset\/image\/entity\/zombie-yellow\/zombie-yellow-t10-base.svg"}]);
+
+            game.debug.init();
+            game.run();
+        });
+    </script>
+                    <script>
+                (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
+                (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+                m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+                })(window,document,'script','https://www.google-analytics.com/analytics.js','ga');
+
+                ga('create', 'UA-98896988-1', 'auto');
+                ga('send', 'pageview');
+            </script>
+            </body>
+</html>

@@ -1,0 +1,791 @@
+<!doctype html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+	<head>
+<meta charset="utf-8">
+<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/">
+<script>
+window.SLITHER_RELAY_ORIGIN = "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0";
+window.SLITHER_DIRECT = false;
+window.GAME_PROXY_ORIGINS = ["https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4", "https://slither-proxy.caselandon30.workers.dev"];
+(() => {
+const base = "https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/";
+const roots = new Set(["asset", "assets", "components", "css", "data", "fonts", "img", "js", "language", "maps", "models", "pkg", "rust", "s", "s2", "sound", "styles"]);
+const map = value => {
+  if (typeof value !== 'string' && !(value instanceof URL)) return value;
+  const raw = String(value);
+  const clean = raw.replace(/^\.\//, '').replace(/^\//, '');
+  if (roots.has(clean.split('/')[0])) return base + clean;
+  try {
+    const url = new URL(raw, document.baseURI);
+    if (url.origin === location.origin && roots.has(url.pathname.split('/')[1])) return base + url.pathname.slice(1) + url.search + url.hash;
+  } catch {}
+  return value;
+};
+const fetch = window.fetch.bind(window);
+window.fetch = (input, init) => fetch(input instanceof Request ? new Request(map(input.url), input) : map(input), init);
+const open = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function(method, url, ...rest) { return open.call(this, method, map(url), ...rest); };
+for (const [type, key] of [[HTMLImageElement, 'src'], [HTMLScriptElement, 'src'], [HTMLLinkElement, 'href'], [HTMLMediaElement, 'src']]) {
+  const descriptor = Object.getOwnPropertyDescriptor(type.prototype, key);
+  if (descriptor?.set) Object.defineProperty(type.prototype, key, {...descriptor, set(value) { descriptor.set.call(this, map(value)); }});
+}
+const set = Element.prototype.setAttribute;
+Element.prototype.setAttribute = function(key, value) { return set.call(this, key, /^(src|href|poster)$/i.test(key) ? map(value) : value); };
+})();
+(() => {
+  const relays = window.GAME_PROXY_ORIGINS;
+  let selected = 0;
+  let alerted = false;
+  const failed = () => {
+    if (alerted) return;
+    alerted = true;
+    alert('all proxies failed to load! please make an issue on the discord <3');
+  };
+  function targets(value) {
+    const url = new URL(value, document.baseURI);
+    const ws = url.protocol.startsWith('ws');
+    const route = url.pathname.slice(url.pathname.lastIndexOf('/'));
+    if (!['/__ws', '/__proxy', '/__servers'].includes(route)) return [];
+    const bases = relays.map(origin => ws ? origin.replace(/^http/, 'ws') : origin);
+    if (!bases.includes(url.origin + url.pathname.slice(0, -route.length))) return [];
+    const start = selected;
+    return bases.map((_, offset) => {
+      const index = (start + offset) % bases.length;
+      return { index, url: bases[index] + route + url.search };
+    });
+  }
+
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request;
+    const urls = targets(request ? input.url : input);
+    if (!urls.length) return nativeFetch(input, init);
+    const signal = init?.signal || (request && input.signal);
+    let error;
+    for (const target of urls) {
+      const timeout = AbortSignal.timeout(10000);
+      const options = { ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
+      try {
+        const response = await nativeFetch(request ? new Request(target.url, input.clone()) : target.url, options);
+        if (response.status >= 500 || response.status === 429) throw new Error('relay unavailable');
+        selected = target.index;
+        return response;
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        error = e;
+      }
+    }
+    // Optional resources can be unavailable even while gameplay is connected.
+    if (urls[0].url.includes('/__servers')) failed();
+    throw error;
+  };
+
+  const NativeWS = window.WebSocket;
+  class RelaySocket extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      this.urls = targets(url);
+      if (!this.urls.length) return new NativeWS(url, protocols);
+      this.protocols = protocols;
+      this.readyState = 0;
+      this.type = 'blob';
+      const query = new URL(url).searchParams;
+      this.probe = query.get('path') === '/ptc' || /\/game\/$/.test(query.get('url') || '');
+      this.connect();
+    }
+    get url() { return this.socket?.url || ''; }
+    get protocol() { return this.socket?.protocol || ''; }
+    get extensions() { return this.socket?.extensions || ''; }
+    get bufferedAmount() { return this.socket?.bufferedAmount || 0; }
+    get binaryType() { return this.type; }
+    set binaryType(value) {
+      this.type = value;
+      if (this.socket) this.socket.binaryType = value;
+    }
+    emit(event) {
+      this.dispatchEvent(event);
+      this['on' + event.type]?.call(this, event);
+    }
+    connect() {
+      const target = this.urls.shift();
+      const finish = event => {
+        if (this.readyState === 0) {
+          if (this.urls.length && !this.probe) return this.connect();
+          if (!this.probe) failed();
+          this.emit(new Event('error'));
+        }
+        this.readyState = 3;
+        this.emit(new CloseEvent('close', event));
+      };
+      let socket;
+      try {
+        socket = new NativeWS(target.url, this.protocols);
+      } catch {
+        queueMicrotask(() => finish({code: 1006}));
+        return;
+      }
+      this.socket = socket;
+      socket.binaryType = this.type;
+      const timer = setTimeout(() => {
+        if (this.socket !== socket || this.readyState !== 0) return;
+        this.socket = null;
+        socket.close();
+        finish({code: 1006});
+      }, 5000);
+      socket.onopen = () => {
+        clearTimeout(timer);
+        if (this.socket !== socket || this.readyState !== 0) return;
+        selected = target.index;
+        this.readyState = 1;
+        this.emit(new Event('open'));
+      };
+      socket.onmessage = event => this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
+      socket.onerror = () => {
+        if (this.socket === socket && this.readyState === 1) this.emit(new Event('error'));
+      };
+      socket.onclose = event => {
+        clearTimeout(timer);
+        if (this.socket === socket) finish(event);
+      };
+    }
+    send(data) { this.socket.send(data); }
+    close(code, reason) {
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      this.socket?.close(code, reason);
+    }
+  }
+  for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
+    RelaySocket[key] = RelaySocket.prototype[key] = NativeWS[key];
+  }
+  window.WebSocket = RelaySocket;
+})();
+
+// Client-side bridge injected into every HTML page.
+//
+// slither.io is HTTP-only because the game servers speak plain ws:// on raw
+// IPs. On an HTTPS mirror those sockets are mixed content and never open, so
+// every game/cluster socket is rewritten to:
+//
+//   wss://<relay>/__ws?host=<ip>&port=<port>&path=<path>
+//
+// The relay dials the real server, performs the WebSocket handshake with the
+// Origin header slither's servers require, and forwards frames untouched.
+//
+// Nothing else is rewritten. In particular i80124.txt (the server list) is
+// fetched straight from slither.io: the endpoint sends Access-Control-Allow-
+// Origin: * and should keep working even if a relay is down.
+(() => {
+  if (window.__SLITHER_PROXY__) return;
+  window.__SLITHER_PROXY__ = true;
+
+  const CONFIGURED = String(window.SLITHER_RELAY_ORIGIN || '').replace(/\/+$/, '');
+  const RELAY = CONFIGURED || location.origin;
+  const WS_BASE = RELAY.replace(/^http/i, 'ws');
+  const DIRECT = window.SLITHER_DIRECT === true;
+  const DIRECT_USABLE = DIRECT && location.protocol === 'http:';
+
+  const PORTS = new Set(['80', '443', '444', '475']);
+  const PATHS = /^\/(?:slither|ptc)$/;
+
+  let sockets = 0;
+  let lastTarget = null;
+
+  const map = (raw) => {
+    if (DIRECT_USABLE) return null;
+    let url;
+    if (String(raw).includes('/__ws?')) return null;
+    try {
+      url = new URL(String(raw), location.href);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null;
+    if (!PATHS.test(url.pathname)) return null;
+    const port = url.port || (url.protocol === 'wss:' ? '443' : '80');
+    if (!PORTS.has(port)) return null;
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (!host) return null;
+
+    const target = { host, port, path: url.pathname };
+    lastTarget = target;
+    sockets += 1;
+    const query = new URLSearchParams(target);
+    return `${WS_BASE}/__ws?${query.toString()}`;
+  };
+
+  const Native = window.WebSocket;
+  if (Native) {
+    // Sample a few clusters per refresh, leaving capacity for the game connection.
+    const probes = [0, 0];
+    let sampleStart = 0;
+    function ProxyWS(url, protocols) {
+      const mapped = map(url);
+      if (mapped && lastTarget.path === '/ptc') {
+        if (Date.now() - sampleStart > 10000) {
+          sampleStart = Date.now();
+          probes.fill(0);
+        }
+        if (++probes[lastTarget.host.includes(':') ? 1 : 0] > 3) throw new DOMException('Cluster sample complete', 'QuotaExceededError');
+      }
+      return protocols === undefined
+        ? new Native(mapped || url)
+        : new Native(mapped || url, protocols);
+    }
+    ProxyWS.prototype = Native.prototype;
+    ProxyWS.CONNECTING = Native.CONNECTING;
+    ProxyWS.OPEN = Native.OPEN;
+    ProxyWS.CLOSING = Native.CLOSING;
+    ProxyWS.CLOSED = Native.CLOSED;
+    window.WebSocket = ProxyWS;
+  }
+
+  window.__slither = {
+    proxy: true,
+    relay: RELAY,
+    direct: DIRECT,
+    directUsable: DIRECT_USABLE,
+    get sockets() {
+      return sockets;
+    },
+    get lastTarget() {
+      return lastTarget;
+    },
+    reset() {
+      sockets = 0;
+      lastTarget = null;
+    },
+  };
+})();
+
+</script>
+
+
+
+  <title>slither.io</title>
+  <meta name="viewport" content="minimal-ui, user-scalable=no, initial-scale=0.7, maximum-scale=0.7, width=device-width" />
+ 	<meta name="description" content="The most famous slither game in the world! Play with millions of players around the world and try to become the longest of the day!" />
+ 	<meta property="og:description" content="The most famous slither game in the world! Play with millions of players around the world and try to become the longest of the day!" />
+  <meta name="keywords" content="slitherio, slither, io, snake, snakes, worm, worms, game, games, web game, html5, fun, flash, slithario">
+  <meta name="apple-itunes-app" content="app-id=1091944550">
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="slither.io" />
+  <meta property="og:url" content="http://slither.io/" />
+  <meta property="og:site_name" content="slither.io" />
+  <meta property="og:image" content="s/fbthumb5.jpg" />
+  <link rel="image_src" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/fbthumb5.jpg" />
+  <link rel='icon' type='image/png' href='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/favicon.png' />
+
+  <style type='text/css'>
+  
+  input.sumsginp:focus {
+   outline: none;
+   background: none !important;
+  }
+  
+  .sumsginp {
+   font-family: 'Lucida Sans Unicode', 'Lucida Grande', sans-serif;
+   font-size: 15px;
+   word-wrap: break-word;
+   color: #e0e0ff;
+   background: none;
+   resize: none;
+   border: 0px;
+   height: 23px;
+   opacity: 1;
+   position: absolute;
+   left: 12px;
+   top: 10px;
+   vertical-align: middle;
+   display: inline-block;
+  }
+  
+  .taho {
+   position: relative;
+   height: 43px;
+   border-radius: 29px;
+   border: 2px solid rgba(0, 0, 0, 1);
+   overflow: hidden;
+   display: inline-block;
+  }
+  
+  input[id="nick"]::-webkit-input-placeholder {
+    color: #7070B0;
+    opacity:  1;
+  }
+  input[id="nick"]:-moz-placeholder {
+    color: #7070B0;
+    opacity:  1;
+  }
+  input[id="nick"]::-moz-placeholder {
+    color: #7070B0;
+    opacity:  1;
+  }
+  input[id="nick"]:-ms-input-placeholder {
+    color: #7070B0;
+    opacity:  1;
+  }
+
+  
+  input[id="victory"]::-webkit-input-placeholder {
+    color: #80C8FF;
+    opacity:  1;
+  }
+  input[id="victory"]:-moz-placeholder {
+    color: #80C8FF;
+    opacity:  1;
+  }
+  input[id="victory"]::-moz-placeholder {
+    color: #80C8FF;
+    opacity:  1;
+  }
+  input[id="victory"]:-ms-input-placeholder {
+    color: #80C8FF;
+    opacity:  1;
+  }
+  
+  .nsi {
+   -webkit-user-select: none;
+   -khtml-user-select: none;
+   -moz-user-select: none;
+   -o-user-select: none;
+   user-select: none;
+  }
+  
+  .btnt {
+   outline:none;
+  }
+  
+  .shbtn { background: #e9b032; text-decoration: none; } .shbtn:link { background: #e9b032; text-decoration: none; } .shbtn:visited { background: #e9b032; text-decoration: none; } .shbtn:hover { background: #ffce63; text-decoration: none; } .shbtn:active { background: #c48700; text-decoration: none; }
+  
+  
+  .btn:link {
+   opacity: .7;
+   text-decoration: none;
+  }
+  .btn:visited {
+   opacity: .7;
+   text-decoration: none;
+  }
+  .btn:hover {
+   opacity: 1;
+   text-decoration: none;
+  }
+  .btn:active {
+   opacity: .5;
+   text-decoration: none;
+  }
+  
+
+  
+  
+  .btn_disabled:link {
+   opacity: .7;
+   text-decoration: none;
+   cursor: default;
+  }
+  .btn_disabled:visited {
+   opacity: .7;
+   text-decoration: none;
+   cursor: default;
+  }
+  .btn_disabled:hover {
+   opacity: .7;
+   text-decoration: none;
+   cursor: default;
+  }
+  .btn_disabled:active {
+   opacity: .7;
+   text-decoration: none;
+   cursor: default;
+  }
+  
+  
+  
+  
+  .svi {
+   opacity: .75;
+   text-decoration: none;
+   cursor: pointer;
+  }
+  .svi:hover {
+   opacity: 1;
+   text-decoration: none;
+   cursor: pointer;
+  }
+  .svi:active {
+   opacity: .5;
+   text-decoration: none;
+   cursor: pointer;
+  }
+  
+  
+  
+  
+  
+  .lq:link {
+   opacity: .8;
+   color: #80FF80;
+  }
+  .lq:visited {
+   opacity: .8;
+   color: #80FF80;
+  }
+  .lq:hover {
+   opacity: 1;
+   color: #80FF80;
+  }
+  .lq:active {
+   opacity: .5;
+   color: #80FF80;
+  }
+  
+  
+  .lq2:link {
+   opacity: .8;
+   color: #8058D0;
+   text-decoration: none;
+  }
+  .lq2:visited {
+   opacity: .8;
+   color: #8058D0;
+   text-decoration: none;
+  }
+  .lq2:hover {
+   opacity: 1;
+   color: #8058D0;
+   text-decoration: underline;
+  }
+  .lq2:active {
+   opacity: .5;
+   color: #8058D0;
+   text-decoration: underline;
+  }
+  
+  
+  </style>
+	</head>
+
+
+<!-- Google tag (gtag.js) -->
+
+<!--
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-ME0XFCWNJ0"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-ME0XFCWNJ0');
+</script>
+-->
+
+
+ <body style='background: #161c22;'>
+
+
+
+<div id='nbg' style='position: fixed; left: 0px; top: 0px;'>
+</div>
+
+
+<div id='login' style='position: fixed; left: 0px; top: 0px; width: 100%; height: 100%; z-index: 20; margin-top: 64px;'>
+  <div id='logo' style='margin-left: auto; margin-right: auto; text-align: center; width: 450px; height: 115px; margin-top: 50px;'>
+   <div style='position: absolute; z-index: 999999;' id='logoih'>
+    
+   </div>
+  </div>
+  
+  <div id='lastscore' style="margin-left: auto; margin-right: auto; text-align: center; margin-top: 44px; font-family: 'Lucida Sans Unicode', 'Lucida Grande', sans-serif; font-size: 15px; color: #FFFFFF;">
+   &nbsp;
+  </div>
+  
+  <div id='tips' class='nsi' style="margin-left: auto; margin-right: auto; width: 360px; height: 30px; color: #8068C0; text-align: center; font-size: 14px; font-family: 'Lucida Sans Unicode', 'Lucida Grande', sans-serif; opacity: 0;">
+   &nbsp;
+  </div>
+  
+  <div style='margin-left: auto; margin-right: auto; text-align: center;'>
+   <div class='taho' id='nick_holder' style='width: 244px; margin-top: 34px; background: #4C447c; box-shadow: 0px 6px 50px rgba(0,0,0,1); opacity: 0;'>
+    <input class='sumsginp' id='nick' style='width: 220px; height: 24px;' placeholder="Nickname" maxlength=24></input>
+   </div>
+   <div id='victory_holder' style='display: none; font-family: "Lucida Sans Unicode", "Lucida Grande", sans-serif; font-size: 18px; color: #FFFFFF; margin-top: 22px;'>
+    <div style='font-size: 24px; margin-top: 12px;'><b>You are the new champion!</b></div>
+    <div style='opacity: .6; margin-top: 12px;'>Enter a victory message that you would like all other players to see!</div>
+    <div class='taho' id='victory_bg' style='width: 444px; margin-top: 50px; background: #00A4CF; box-shadow: 0px 0px 50px rgba(64,64,255,1);'>
+     <input class='sumsginp' id='victory' style='width: 420px; height: 24px; color:#FFFFFF;' placeholder="Your message" maxlength=140></input>
+    </div>
+   </div>
+  </div>
+  
+  <div id='playh' style='margin-left: auto; margin-right: auto; text-align: center;'></div>
+  <div id='saveh' style='margin-left: auto; margin-right: auto; text-align: center; display: none;'></div>
+  
+</div>
+
+
+
+<div id='smh' style='opacity: 0; position: fixed; left: 0px; top: 0px; z-index: 21;'>
+ 
+ 
+ <img id='cstx' style='display: none;'>
+ 
+ 
+ <div id='fbh' style='display: none;'>
+  <a id='fb' style='display: none;'>
+   &nbsp;
+  </a>
+ </div>
+ 
+ 
+ <div id='twth' style='display: none;'>
+  <a id='twt' style='display: none;'>
+   &nbsp;
+  </a>
+ </div>
+ 
+ 
+ 
+ <div id='cskh' style='position: fixed; left: 20px; bottom: 16px; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='csk' style='width:95px; height:89px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=95 height=89 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/changeskin2.png'>
+  </a>
+ </div>
+ 
+ 
+ 
+ 
+ <div id='csrvh' style='position: fixed; right: 20px; bottom: 16px; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='csrv' style='width:107px; height:89px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=107 height=89 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/chooseserver.png'>
+  </a>
+ </div>
+ 
+ 
+ <!--
+ <div id='trumpbtnh' style='position: fixed; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='trumpbtn' style='width:202px; height:218px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=202 height=218 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/trumpbtn.png'>
+  </a>
+ </div>
+ 
+ 
+ 
+ <div id='votetxth' style='position: fixed; z-index: 50; display: none;'>
+  <img class='nsi' border=0 draggable=false width=290 height=84 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/votetxt2.png'>
+ </div>
+ 
+ 
+ 
+ <div id='kamalabtnh' style='position: fixed; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='kamalabtn' style='width:202px; height:218px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=202 height=218 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/kamalabtn.png'>
+  </a>
+ </div>
+ -->
+ 
+ 
+ <div id='etcoh' style='position: fixed; right: 20px; top: 16px; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='etco' style='width:87px; height:77px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=87 height=77 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/entercode4.png'>
+  </a>
+ </div>
+ 
+ 
+ <div id='bskh' style='position: fixed; right: 20px; bottom: 16px; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='bsk' style='width:102px; height:89px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=102 height=89 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/buildskin.png'>
+  </a>
+ </div>
+ 
+ <div id='scosh' style='position: fixed; right: 14px; bottom: 144px; z-index: 50; display: none;'>
+  <a class='btn btnt' draggable="false" id='scos' style='width:119px; height:87px;' href='#'>
+   <img class='nsi' border=0 draggable=false width=119 height=87 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/selectcosmetic2.png'>
+  </a>
+ </div>
+
+ 
+ <div id='grqh' style='position: fixed; right: 20px; top: 16px; z-index: 50;'>
+  <a class='btn btnt' draggable="false" id='grq' style='width:90px; height:87px;' href='#'>
+   <img id='grqi' class='nsi' border=0 draggable=false width=90 height=87 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/highquality.png'>
+  </a>
+ </div>
+
+
+ <div id='plq' style='position: fixed; font-family: "Lucida Sans Unicode", "Lucida Grande", sans-serif; font-size: 13px; color: #408040; right: 10px; top: 10px; width: 260px; height: 400px; text-align: right; display: none;'>
+  <a class='lq' href='http://poal.me/klpijd' target='_blank'></a>
+ </div>
+
+ 
+ <div id='clq' style='position: fixed; font-family: "Lucida Sans Unicode", "Lucida Grande", sans-serif; font-size: 12px; left: 10px; bottom: 10px; width: 260px; height: 20px; text-align: center; color: #404880;'>
+  <a class='lq2' href='http://slither.io/privacy/' target='_blank'>privacy</a> - <a class='lq2' href='http://slither.io/tos/' target='_blank'>terms of service</a> - <a class='lq2' href='http://slither.io/contact/' target='_blank'>contact</a>
+ </div>
+
+</div>
+
+
+<div id='pskh' style='display: none; opacity: 0; position: fixed; z-index: 52;'>
+ <a class='btn btnt' draggable="false" id='psk' style='width:87px; height:88px;' href='#'>
+  <img class='nsi' border=0 draggable=false width=87 height=88 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/prev3.png'>
+ </a>
+</div>
+
+<div id='nskh' style='display: none; opacity: 0; position: fixed; z-index: 52;'>
+ <a class='btn btnt' draggable="false" id='nsk' style='width:87px; height:88px;' href='#'>
+  <img class='nsi' border=0 draggable=false width=87 height=88 src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/next3.png'>
+ </a>
+</div>
+
+<div id='etcod' style='position: fixed; left: 0px; top: 0px; background: rgba(32, 40, 48, 1); z-index: 53; display: none; opacity: 0;'>
+</div>
+
+<script type='text/javascript'>
+if (!window.console) window.console = {};
+if (!window.console.log) window.console.log = function (a) { };
+
+
+var ua = (navigator.userAgent+'').toLowerCase();
+var uua = (navigator.userAgent+'');
+var is_android = (ua.indexOf("android") >= 0);
+var is_ios = (uua.indexOf("iPad") >= 0) || (uua.indexOf("iPhone") >= 0) || (uua.indexOf("iPod") >= 0);
+
+/*
+if ((window.location.href+'').indexOf('666') >= 0) {
+ alert(is_android);
+}
+*/
+
+/*
+if (is_android) {
+ window.location = 'https://play.google.com/store/apps/details?id=air.com.hypah.io.slither';
+} else if (is_ios) {
+ window.location = 'https://itunes.apple.com/us/app/slither.io/id1091944550';
+} else if (((window.location.href+'').toLowerCase()).indexOf('https:') == 0) {
+ if ((window.location.href+'').indexOf('/?6') == -1) {
+  window.location = 'http:'+window.location.href.substr(6);
+ }
+}
+*/
+
+var country = 'US'; // no!
+
+/*
+
+window.onerror = function(message, url, lineNumber) {  
+  var ii = document.createElement('img');
+  ii.src = 'http://slither.io/error.jpg?m='+encodeURIComponent(message)+'&u='+encodeURIComponent(url)+'&ln='+encodeURIComponent(lineNumber);
+  return false;
+};
+*/
+
+function forceServer (a, b) {
+ sos = [];
+ forcing = true;
+ bso = {};
+ bso.ip = a;
+ bso.po = b;
+ bso.ac = 999;
+ sos.push(bso);
+}
+
+var rmsos = [];
+// rmsos.push( {a:[76,84,79, 445]} );
+
+var wsu = 0;
+</script>
+
+
+
+
+<script type='text/javascript'>
+
+var xhrqs = [];
+
+
+function getDataHandler (xmlhttp) {
+ var o = null;
+ var cur_tm = Date.now();
+ for (var i = xhrqs.length-1; i>=0; i--) {
+  if (xhrqs[i].xmlhttp == xmlhttp) {
+   o = xhrqs[i];
+  } else if ((cur_tm - xhrqs[i].creation_tm) > 60000) { // clean up failed/hanged requests
+   xhrqs.splice(i, 1);
+  }
+ }
+ return o;
+}
+
+
+function removeDataHandler (xmlhttp) {
+ var cur_tm = Date.now();
+ for (var i = xhrqs.length-1; i>=0; i--) {
+  if (xhrqs[i].xmlhttp == xmlhttp) {
+   xhrqs.splice(i, 1); // remove the target handler
+  } else if ((cur_tm - xhrqs[i].creation_tm) > 60000) {
+   xhrqs.splice(i, 1); // clean up failed/hanged requests/handlers too, as long as we're here.
+  }
+ }
+}
+
+
+function getData (u, o) {
+ var xmlhttp;
+ 
+ if (window.XMLHttpRequest) {
+  xmlhttp = new XMLHttpRequest();
+ } else {
+  xmlhttp = new ActiveXObject('Microsoft.XMLHTTP');
+ };
+
+ o.xmlhttp = xmlhttp;
+ o.done = false;
+ o.creation_tm = Date.now();
+ xhrqs.push(o);
+ 
+ xmlhttp.onreadystatechange = function () {
+  var o = getDataHandler(this);
+  if (o != null) {
+   if (this.readyState == 4 ) {
+    if (!o.done) {
+     o.done = true;
+     if (this.status == 200) {
+      o.f(this.responseText, 'success', o);
+     } else {
+      o.f('', 'error', o);
+     };
+     removeDataHandler(this);
+    };
+   };
+  };
+ };
+ 
+ xmlhttp.open('GET', u, true);
+ xmlhttp.send();
+};
+
+
+</script>
+
+
+
+
+
+
+
+
+
+<!--<script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/pixi.min.js"></script>-->
+
+<script type='text/javascript' src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/game1107249518.js'></script>
+
+
+
+
+
+
+
+
+
+
+
+ </body>
+</html>
