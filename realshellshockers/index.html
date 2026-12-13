@@ -126,6 +126,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
   };
 
   const NativeWS = window.WebSocket;
+  let lastConnected;
   const regions = new Map();
   let regionReady = false;
   function regionAttempts(routes) {
@@ -159,6 +160,10 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
         this.probe = regions.get(upstream);
         this.urls = this.probe.batches.shift() || this.urls;
         this.lastProbe = !this.probe.batches.length;
+      } else if (!this.optional && lastConnected !== undefined) {
+        // A gateway outage can leave only one working route. Give that route
+        // one more handshake attempt before reporting a complete outage.
+        this.urls.push(this.urls.find(route => route.index === lastConnected));
       }
       this.connect();
     }
@@ -208,7 +213,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       socket.onopen = () => {
         clearTimeout(timer);
         if (this.socket !== socket || this.readyState !== 0) return;
-        if (!this.probe) selected = target.index;
+        if (!this.probe && !this.optional) lastConnected = selected = target.index;
         this.readyState = 1;
         this.emit(new Event('open'));
       };
@@ -216,7 +221,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
         if (this.socket !== socket || this.readyState !== 1) return;
         if (this.probe && !regionReady) {
           regionReady = true;
-          selected = target.index;
+          lastConnected = selected = target.index;
         }
         this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
       };
