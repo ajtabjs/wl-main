@@ -1,16 +1,347 @@
 <!doctype html>
 <html>
 <head>
+<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/">
 <script>
 window.BONK_HTTPS_RELAYS = {"http://78.154.103.13:17764": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "http://78.154.103.34:16107": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "http://78.154.103.10:17482": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "http://78.154.103.51:12471": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "http://78.154.103.35:15478": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4"};
 window.BONK_PROXY_ORIGINS = ["https://bonk.caselandon30.workers.dev", "http://78.154.103.13:17764", "http://78.154.103.34:16107", "http://78.154.103.10:17482", "http://78.154.103.51:12471", "http://78.154.103.35:15478"];
 window.BONK_WS_ORIGINS = window.BONK_PROXY_ORIGINS.slice();
 window.BONK_PROXY_ORIGIN = "";
 window.BONK_WS_ORIGIN = "";
+// Client-side bridge injected into every HTML page.
+//
+// It rewrites every bonk.io / bonk2.io request through the Worker:
+//   fetch / XHR / sendBeacon / EventSource -> <proxy>/__proxy?url=...
+//   WebSocket                                -> <proxy>/__ws?url=...
+//
+// <proxy> is the same origin by default (Worker serves the rip itself). When the
+// rip is hosted statically elsewhere, __config.js sets window.BONK_PROXY_ORIGIN
+// to the Worker URL and every relayed request crosses origins instead. A list in
+// window.BONK_PROXY_ORIGINS is tried in order and the first relay that answers
+// becomes sticky.
+//
+// lngtd.com serves the analytics/build loader. Its loader injects a
+// protocol-relative <script src="//lngtd.com/...">, which on an http:// page
+// resolves to http:// and is refused by the CDN. Scripts are upgraded to https
+// before insertion and routed through a relay when one is available.
+//
+// If the WebSocket relay cannot reach a game server (TLS, plan limits, IP
+// blocks), the next attempt goes directly to the official server so the game
+// still connects on networks where bonk.io is reachable.
+(() => {
+  if (window.__BONK_PROXY__) return;
+  window.__BONK_PROXY__ = true;
+
+  const SELF = location.host;
+  const ZONES = /(^|\.)(bonk2?\.io|multiplayer\.gg)$/i;
+  const LNGTD = /(^|\.)lngtd\.com$/i;
+  const HTTP_PREFIX = '/__proxy?url=';
+  const WS_PREFIX = '/__ws?url=';
+
+  const trimOrigin = (value) => {
+    const origin = String(value || '').trim().replace(/\/+$/, '');
+    return location.protocol === 'https:' ? (window.BONK_HTTPS_RELAYS?.[origin] || origin) : origin;
+  };
+  const unique = (values) => {
+    const out = [];
+    for (const raw of values) {
+      const value = trimOrigin(raw);
+      if (value && !out.includes(value)) out.push(value);
+    }
+    return out;
+  };
+  const asWs = (origin) => origin.replace(/^http/i, 'ws');
+
+  // Accept both the documented single origin and an ordered fallback list.
+  const HTTP_ORIGINS = unique([
+    ...(Array.isArray(window.BONK_PROXY_ORIGINS) ? window.BONK_PROXY_ORIGINS : []),
+    window.BONK_PROXY_ORIGIN,
+  ]);
+  const WS_ORIGINS = unique([
+    ...(Array.isArray(window.BONK_WS_ORIGINS) ? window.BONK_WS_ORIGINS : []),
+    window.BONK_WS_ORIGIN,
+  ]).map(asWs);
+  // The Worker/Node deployment marks itself, so lngtd can use the same-origin
+  // relay even with an empty __config.js.
+  const HAS_RELAY = HTTP_ORIGINS.length > 0 || window.BONK_RELAY === true;
+
+  let httpIndex = 0;
+  let wsIndex = 0;
+  let wsDirect = false;
+  const proxiesFailed = () => {
+    const owner = window.parent || window;
+    if (owner.__BONK_FAILURE_ALERTED__) return;
+    owner.__BONK_FAILURE_ALERTED__ = true;
+    owner.alert("all proxies failed to load! please make an issue on the discord <3");
+  };
+
+  const absolute = (u) => {
+    try { return new URL(String(u), location.href); } catch { return null; }
+  };
+
+  const wsRelayOrigin = (index) => {
+    if (WS_ORIGINS[index]) return WS_ORIGINS[index];
+    if (HTTP_ORIGINS[index]) return asWs(HTTP_ORIGINS[index]);
+    return asWs(location.origin);
+  };
+
+  // Relay candidates for an HTTP URL, in preference order. `idx` identifies the
+  // entry in HTTP_ORIGINS, or -1 for a direct (non-relayed) URL.
+  const httpCandidates = (u) => {
+    const x = absolute(u);
+    if (!x || x.host === SELF) return [];
+    if (x.protocol !== 'http:' && x.protocol !== 'https:') return [];
+
+    if (LNGTD.test(x.hostname)) {
+      if (x.protocol === 'http:') x.protocol = 'https:';
+      if (x.protocol !== 'https:') return [];
+      // On a pure static host there is no relay to call: load lngtd directly
+      // over https, which is valid from both http:// and https:// pages.
+      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: 'omit' }];
+      const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
+      return origins.map((origin, idx) => ({
+        url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
+        idx,
+        credentials: 'include',
+      }));
+    }
+
+    if (!ZONES.test(x.hostname) && x.hostname !== "hitbox.io") return [];
+    const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
+    return origins.map((origin, idx) => ({
+      url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
+      idx,
+      credentials: 'include',
+    }));
+  };
+
+  const orderedHttpCandidates = (u) => {
+    const all = httpCandidates(u);
+    if (all.length < 2) return all;
+    const start = Math.min(httpIndex, all.length - 1);
+    return all.slice(start).concat(all.slice(0, start));
+  };
+
+  const httpTarget = (u) => {
+    const all = httpCandidates(u);
+    return all.length ? all[Math.min(httpIndex, all.length - 1)].url : null;
+  };
+
+  const wsCandidates = (u) => {
+    const x = absolute(u);
+    if (!x || !ZONES.test(x.hostname) || x.host === SELF) return [];
+    if (x.protocol !== 'ws:' && x.protocol !== 'wss:') return [];
+    if (wsDirect) return [];
+    const count = Math.max(WS_ORIGINS.length, HTTP_ORIGINS.length, 1);
+    const out = [];
+    for (let i = 0; i < count; i++) out.push(wsRelayOrigin(i));
+    return out.map((origin) => origin + WS_PREFIX + encodeURIComponent(x.href));
+  };
+
+  // ---- fetch -------------------------------------------------------------
+  const nativeFetch = window.fetch.bind(window);
+
+  const fetchAttempt = (input, init, candidates, attempt) => {
+    const pick = candidates[attempt];
+    const credentials = pick.credentials || 'include';
+    let promise;
+    try {
+      if (input instanceof Request) {
+        const copy = input.clone();
+        promise = nativeFetch(new Request(pick.url, {
+          method: copy.method,
+          headers: copy.headers,
+          body: copy.body,
+          mode: 'cors',
+          credentials,
+          redirect: copy.redirect,
+          signal: copy.signal,
+          duplex: 'half',
+        }));
+      } else {
+        promise = nativeFetch(pick.url, Object.assign({}, init || {}, {
+          mode: 'cors',
+          credentials,
+        }));
+      }
+    } catch {
+      promise = nativeFetch(pick.url);
+    }
+
+    let timeout;
+    const deadline = new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('relay timed out')), 15000);
+    });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timeout)).then((response) => {
+      const retryable = response && (response.status === 502 || response.status === 503 || response.status === 504);
+      if (retryable && attempt + 1 < candidates.length) {
+        return fetchAttempt(input, init, candidates, attempt + 1);
+      }
+      if (retryable) proxiesFailed();
+      if (pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      return response;
+    }, (error) => {
+      if (attempt + 1 < candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
+      if (pick.idx >= 0) proxiesFailed();
+      throw error;
+    });
+  };
+
+  window.fetch = function (input, init) {
+    let url = null;
+    if (typeof input === 'string' || input instanceof URL) url = String(input);
+    else if (input instanceof Request) url = input.url;
+
+    const candidates = url ? orderedHttpCandidates(url) : [];
+    if (!candidates.length) return nativeFetch(input, init);
+    return fetchAttempt(input, init, candidates, 0);
+  };
+
+  // ---- XMLHttpRequest ----------------------------------------------------
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  const proxiedXhr = new WeakSet();
+  const xhrState = new WeakMap();
+
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    const candidates = orderedHttpCandidates(url);
+    const state = {
+      method,
+      rest,
+      candidates,
+      attempt: 0,
+      credentials: candidates[0]?.credentials || 'include',
+    };
+    xhrState.set(this, state);
+    if (candidates.length) proxiedXhr.add(this);
+    return xhrOpen.call(this, method, (candidates[0] || { url }).url, ...rest);
+  };
+
+  XMLHttpRequest.prototype.send = function (...args) {
+    const state = xhrState.get(this);
+    if (proxiedXhr.has(this)) {
+      try { this.withCredentials = state?.credentials === 'include'; } catch {}
+    }
+    if (state && state.candidates.length > 1) {
+      this.addEventListener('error', () => {
+        if (state.attempt + 1 >= state.candidates.length) { proxiesFailed(); return; }
+        state.attempt++;
+        state.credentials = state.candidates[state.attempt].credentials || 'include';
+        try { this.withCredentials = state.credentials === 'include'; } catch {}
+        xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
+        xhrSend.apply(this, args);
+      });
+    }
+    if (state && state.candidates.length) {
+      this.addEventListener('load', () => {
+        const pick = state.candidates[state.attempt];
+        if (pick && pick.idx >= 0) httpIndex = pick.idx;
+      }, { once: true });
+    }
+    return xhrSend.apply(this, args);
+  };
+
+  // ---- WebSocket ---------------------------------------------------------
+  const NativeWS = window.WebSocket;
+  function ProxyWS(url, protocols) {
+    const candidates = wsCandidates(url);
+    const direct = candidates.length ? candidates[Math.min(wsIndex, candidates.length - 1)] : null;
+    let socket;
+    if (protocols === undefined) socket = new NativeWS(direct || url);
+    else socket = new NativeWS(direct || url, protocols);
+
+    if (direct) {
+      let opened = false;
+      let failedOnce = false;
+      const failed = () => {
+        if (opened || failedOnce) return;
+        failedOnce = true;
+        if (wsIndex + 1 < candidates.length) wsIndex++;
+        else { wsDirect = true; proxiesFailed(); }
+      };
+      socket.addEventListener('open', () => { opened = true; });
+      socket.addEventListener('error', failed);
+      socket.addEventListener('close', (event) => {
+        if (event.code === 1006 || event.code === 1011) opened = false;
+        failed();
+      });
+    }
+    return socket;
+  }
+  ProxyWS.prototype = NativeWS.prototype;
+  ProxyWS.CONNECTING = NativeWS.CONNECTING;
+  ProxyWS.OPEN = NativeWS.OPEN;
+  ProxyWS.CLOSING = NativeWS.CLOSING;
+  ProxyWS.CLOSED = NativeWS.CLOSED;
+  window.WebSocket = ProxyWS;
+
+  // ---- lngtd script insertion -------------------------------------------
+  // The loader does createElement('script') + head.appendChild(script), so the
+  // URL is upgraded/routed here, before the browser starts the request.
+  const fixScript = (node) => {
+    if (!node || node.nodeType !== 1) return;
+    if (String(node.tagName || '').toUpperCase() !== 'SCRIPT') return;
+    const raw = node.getAttribute && node.getAttribute('src');
+    if (!raw) return;
+    const x = absolute(raw);
+    if (!x || !LNGTD.test(x.hostname)) return;
+    const mapped = httpTarget(x.href);
+    if (mapped && mapped !== raw) node.setAttribute('src', mapped);
+  };
+
+  if (typeof Node === 'function') {
+    const appendChild = Node.prototype.appendChild;
+    const insertBefore = Node.prototype.insertBefore;
+    Node.prototype.appendChild = function (node) {
+      fixScript(node);
+      return appendChild.call(this, node);
+    };
+    Node.prototype.insertBefore = function (node, ref) {
+      fixScript(node);
+      return insertBefore.call(this, node, ref);
+    };
+  }
+
+  // index.html asks for the lngtd loader from here instead of a parser-inserted
+  // tag, so relay deployments can carry it too.
+  if (window.BONK_LNGTD) {
+    const loader = document.createElement('script');
+    loader.async = true;
+    loader.src = httpTarget('https://lngtd.com/bonk.js') || 'https://lngtd.com/bonk.js';
+    document.head.appendChild(loader);
+  }
+
+  // ---- EventSource -------------------------------------------------------
+  const NativeES = window.EventSource;
+  if (NativeES) {
+    function ProxyES(url, config) {
+      return new NativeES(httpTarget(url) || url, config);
+    }
+    ProxyES.prototype = NativeES.prototype;
+    window.EventSource = ProxyES;
+  }
+
+  // ---- sendBeacon --------------------------------------------------------
+  if (navigator.sendBeacon) {
+    const nativeBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      return nativeBeacon(httpTarget(url) || url, data);
+    };
+  }
+
+  // ---- expose diagnostics ------------------------------------------------
+  window.__bonk = {
+    proxy: true,
+    get relayOrigins() { return HTTP_ORIGINS.slice(); },
+    get relayIndex() { return httpIndex; },
+    get directWebSockets() { return wsDirect; },
+    reset() { wsDirect = false; wsIndex = 0; httpIndex = 0; },
+  };
+})();
+
 </script>
-<script src="__config.js"></script>
 <script>window.BONK_LNGTD = true;</script>
-<script src="__shim.js"></script>
+
 
 	<link rel="icon" 
       type="image/png" 
@@ -303,11 +634,2032 @@ window.BONK_WS_ORIGIN = "";
 		</a>
 	</div>
 	<div id="bonkiobugemail">
-		issues? <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="95f7e0f2e6d5f7fafbfebbfcfa">[email&#160;protected]</a>
+		issues? <a href="mailto:bugs@bonk.io">bugs@bonk.io</a>
 	</div>
 </div>
 
-<iframe id="maingameframe" src="gameframe-release.html"></iframe>
+<iframe id="maingameframe" srcdoc="&lt;html&gt;
+&lt;head&gt;
+&lt;base href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/&quot;&gt;
+&lt;script&gt;
+window.BONK_HTTPS_RELAYS = {&quot;http://78.154.103.13:17764&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0&quot;, &quot;http://78.154.103.34:16107&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1&quot;, &quot;http://78.154.103.10:17482&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2&quot;, &quot;http://78.154.103.51:12471&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3&quot;, &quot;http://78.154.103.35:15478&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4&quot;};
+window.BONK_PROXY_ORIGINS = [&quot;https://bonk.caselandon30.workers.dev&quot;, &quot;http://78.154.103.13:17764&quot;, &quot;http://78.154.103.34:16107&quot;, &quot;http://78.154.103.10:17482&quot;, &quot;http://78.154.103.51:12471&quot;, &quot;http://78.154.103.35:15478&quot;];
+window.BONK_WS_ORIGINS = window.BONK_PROXY_ORIGINS.slice();
+window.BONK_PROXY_ORIGIN = &quot;&quot;;
+window.BONK_WS_ORIGIN = &quot;&quot;;
+// Client-side bridge injected into every HTML page.
+//
+// It rewrites every bonk.io / bonk2.io request through the Worker:
+//   fetch / XHR / sendBeacon / EventSource -&gt; &lt;proxy&gt;/__proxy?url=...
+//   WebSocket                                -&gt; &lt;proxy&gt;/__ws?url=...
+//
+// &lt;proxy&gt; is the same origin by default (Worker serves the rip itself). When the
+// rip is hosted statically elsewhere, __config.js sets window.BONK_PROXY_ORIGIN
+// to the Worker URL and every relayed request crosses origins instead. A list in
+// window.BONK_PROXY_ORIGINS is tried in order and the first relay that answers
+// becomes sticky.
+//
+// lngtd.com serves the analytics/build loader. Its loader injects a
+// protocol-relative &lt;script src=&quot;//lngtd.com/...&quot;&gt;, which on an http:// page
+// resolves to http:// and is refused by the CDN. Scripts are upgraded to https
+// before insertion and routed through a relay when one is available.
+//
+// If the WebSocket relay cannot reach a game server (TLS, plan limits, IP
+// blocks), the next attempt goes directly to the official server so the game
+// still connects on networks where bonk.io is reachable.
+(() =&gt; {
+  if (window.__BONK_PROXY__) return;
+  window.__BONK_PROXY__ = true;
+
+  const SELF = location.host;
+  const ZONES = /(^|\.)(bonk2?\.io|multiplayer\.gg)$/i;
+  const LNGTD = /(^|\.)lngtd\.com$/i;
+  const HTTP_PREFIX = &#x27;/__proxy?url=&#x27;;
+  const WS_PREFIX = &#x27;/__ws?url=&#x27;;
+
+  const trimOrigin = (value) =&gt; {
+    const origin = String(value || &#x27;&#x27;).trim().replace(/\/+$/, &#x27;&#x27;);
+    return location.protocol === &#x27;https:&#x27; ? (window.BONK_HTTPS_RELAYS?.[origin] || origin) : origin;
+  };
+  const unique = (values) =&gt; {
+    const out = [];
+    for (const raw of values) {
+      const value = trimOrigin(raw);
+      if (value &amp;&amp; !out.includes(value)) out.push(value);
+    }
+    return out;
+  };
+  const asWs = (origin) =&gt; origin.replace(/^http/i, &#x27;ws&#x27;);
+
+  // Accept both the documented single origin and an ordered fallback list.
+  const HTTP_ORIGINS = unique([
+    ...(Array.isArray(window.BONK_PROXY_ORIGINS) ? window.BONK_PROXY_ORIGINS : []),
+    window.BONK_PROXY_ORIGIN,
+  ]);
+  const WS_ORIGINS = unique([
+    ...(Array.isArray(window.BONK_WS_ORIGINS) ? window.BONK_WS_ORIGINS : []),
+    window.BONK_WS_ORIGIN,
+  ]).map(asWs);
+  // The Worker/Node deployment marks itself, so lngtd can use the same-origin
+  // relay even with an empty __config.js.
+  const HAS_RELAY = HTTP_ORIGINS.length &gt; 0 || window.BONK_RELAY === true;
+
+  let httpIndex = 0;
+  let wsIndex = 0;
+  let wsDirect = false;
+  const proxiesFailed = () =&gt; {
+    const owner = window.parent || window;
+    if (owner.__BONK_FAILURE_ALERTED__) return;
+    owner.__BONK_FAILURE_ALERTED__ = true;
+    owner.alert(&quot;all proxies failed to load! please make an issue on the discord &lt;3&quot;);
+  };
+
+  const absolute = (u) =&gt; {
+    try { return new URL(String(u), location.href); } catch { return null; }
+  };
+
+  const wsRelayOrigin = (index) =&gt; {
+    if (WS_ORIGINS[index]) return WS_ORIGINS[index];
+    if (HTTP_ORIGINS[index]) return asWs(HTTP_ORIGINS[index]);
+    return asWs(location.origin);
+  };
+
+  // Relay candidates for an HTTP URL, in preference order. `idx` identifies the
+  // entry in HTTP_ORIGINS, or -1 for a direct (non-relayed) URL.
+  const httpCandidates = (u) =&gt; {
+    const x = absolute(u);
+    if (!x || x.host === SELF) return [];
+    if (x.protocol !== &#x27;http:&#x27; &amp;&amp; x.protocol !== &#x27;https:&#x27;) return [];
+
+    if (LNGTD.test(x.hostname)) {
+      if (x.protocol === &#x27;http:&#x27;) x.protocol = &#x27;https:&#x27;;
+      if (x.protocol !== &#x27;https:&#x27;) return [];
+      // On a pure static host there is no relay to call: load lngtd directly
+      // over https, which is valid from both http:// and https:// pages.
+      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: &#x27;omit&#x27; }];
+      const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
+      return origins.map((origin, idx) =&gt; ({
+        url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
+        idx,
+        credentials: &#x27;include&#x27;,
+      }));
+    }
+
+    if (!ZONES.test(x.hostname) &amp;&amp; x.hostname !== &quot;hitbox.io&quot;) return [];
+    const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
+    return origins.map((origin, idx) =&gt; ({
+      url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
+      idx,
+      credentials: &#x27;include&#x27;,
+    }));
+  };
+
+  const orderedHttpCandidates = (u) =&gt; {
+    const all = httpCandidates(u);
+    if (all.length &lt; 2) return all;
+    const start = Math.min(httpIndex, all.length - 1);
+    return all.slice(start).concat(all.slice(0, start));
+  };
+
+  const httpTarget = (u) =&gt; {
+    const all = httpCandidates(u);
+    return all.length ? all[Math.min(httpIndex, all.length - 1)].url : null;
+  };
+
+  const wsCandidates = (u) =&gt; {
+    const x = absolute(u);
+    if (!x || !ZONES.test(x.hostname) || x.host === SELF) return [];
+    if (x.protocol !== &#x27;ws:&#x27; &amp;&amp; x.protocol !== &#x27;wss:&#x27;) return [];
+    if (wsDirect) return [];
+    const count = Math.max(WS_ORIGINS.length, HTTP_ORIGINS.length, 1);
+    const out = [];
+    for (let i = 0; i &lt; count; i++) out.push(wsRelayOrigin(i));
+    return out.map((origin) =&gt; origin + WS_PREFIX + encodeURIComponent(x.href));
+  };
+
+  // ---- fetch -------------------------------------------------------------
+  const nativeFetch = window.fetch.bind(window);
+
+  const fetchAttempt = (input, init, candidates, attempt) =&gt; {
+    const pick = candidates[attempt];
+    const credentials = pick.credentials || &#x27;include&#x27;;
+    let promise;
+    try {
+      if (input instanceof Request) {
+        const copy = input.clone();
+        promise = nativeFetch(new Request(pick.url, {
+          method: copy.method,
+          headers: copy.headers,
+          body: copy.body,
+          mode: &#x27;cors&#x27;,
+          credentials,
+          redirect: copy.redirect,
+          signal: copy.signal,
+          duplex: &#x27;half&#x27;,
+        }));
+      } else {
+        promise = nativeFetch(pick.url, Object.assign({}, init || {}, {
+          mode: &#x27;cors&#x27;,
+          credentials,
+        }));
+      }
+    } catch {
+      promise = nativeFetch(pick.url);
+    }
+
+    let timeout;
+    const deadline = new Promise((resolve, reject) =&gt; {
+      timeout = setTimeout(() =&gt; reject(new Error(&#x27;relay timed out&#x27;)), 15000);
+    });
+    return Promise.race([promise, deadline]).finally(() =&gt; clearTimeout(timeout)).then((response) =&gt; {
+      const retryable = response &amp;&amp; (response.status === 502 || response.status === 503 || response.status === 504);
+      if (retryable &amp;&amp; attempt + 1 &lt; candidates.length) {
+        return fetchAttempt(input, init, candidates, attempt + 1);
+      }
+      if (retryable) proxiesFailed();
+      if (pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      return response;
+    }, (error) =&gt; {
+      if (attempt + 1 &lt; candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
+      if (pick.idx &gt;= 0) proxiesFailed();
+      throw error;
+    });
+  };
+
+  window.fetch = function (input, init) {
+    let url = null;
+    if (typeof input === &#x27;string&#x27; || input instanceof URL) url = String(input);
+    else if (input instanceof Request) url = input.url;
+
+    const candidates = url ? orderedHttpCandidates(url) : [];
+    if (!candidates.length) return nativeFetch(input, init);
+    return fetchAttempt(input, init, candidates, 0);
+  };
+
+  // ---- XMLHttpRequest ----------------------------------------------------
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  const proxiedXhr = new WeakSet();
+  const xhrState = new WeakMap();
+
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    const candidates = orderedHttpCandidates(url);
+    const state = {
+      method,
+      rest,
+      candidates,
+      attempt: 0,
+      credentials: candidates[0]?.credentials || &#x27;include&#x27;,
+    };
+    xhrState.set(this, state);
+    if (candidates.length) proxiedXhr.add(this);
+    return xhrOpen.call(this, method, (candidates[0] || { url }).url, ...rest);
+  };
+
+  XMLHttpRequest.prototype.send = function (...args) {
+    const state = xhrState.get(this);
+    if (proxiedXhr.has(this)) {
+      try { this.withCredentials = state?.credentials === &#x27;include&#x27;; } catch {}
+    }
+    if (state &amp;&amp; state.candidates.length &gt; 1) {
+      this.addEventListener(&#x27;error&#x27;, () =&gt; {
+        if (state.attempt + 1 &gt;= state.candidates.length) { proxiesFailed(); return; }
+        state.attempt++;
+        state.credentials = state.candidates[state.attempt].credentials || &#x27;include&#x27;;
+        try { this.withCredentials = state.credentials === &#x27;include&#x27;; } catch {}
+        xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
+        xhrSend.apply(this, args);
+      });
+    }
+    if (state &amp;&amp; state.candidates.length) {
+      this.addEventListener(&#x27;load&#x27;, () =&gt; {
+        const pick = state.candidates[state.attempt];
+        if (pick &amp;&amp; pick.idx &gt;= 0) httpIndex = pick.idx;
+      }, { once: true });
+    }
+    return xhrSend.apply(this, args);
+  };
+
+  // ---- WebSocket ---------------------------------------------------------
+  const NativeWS = window.WebSocket;
+  function ProxyWS(url, protocols) {
+    const candidates = wsCandidates(url);
+    const direct = candidates.length ? candidates[Math.min(wsIndex, candidates.length - 1)] : null;
+    let socket;
+    if (protocols === undefined) socket = new NativeWS(direct || url);
+    else socket = new NativeWS(direct || url, protocols);
+
+    if (direct) {
+      let opened = false;
+      let failedOnce = false;
+      const failed = () =&gt; {
+        if (opened || failedOnce) return;
+        failedOnce = true;
+        if (wsIndex + 1 &lt; candidates.length) wsIndex++;
+        else { wsDirect = true; proxiesFailed(); }
+      };
+      socket.addEventListener(&#x27;open&#x27;, () =&gt; { opened = true; });
+      socket.addEventListener(&#x27;error&#x27;, failed);
+      socket.addEventListener(&#x27;close&#x27;, (event) =&gt; {
+        if (event.code === 1006 || event.code === 1011) opened = false;
+        failed();
+      });
+    }
+    return socket;
+  }
+  ProxyWS.prototype = NativeWS.prototype;
+  ProxyWS.CONNECTING = NativeWS.CONNECTING;
+  ProxyWS.OPEN = NativeWS.OPEN;
+  ProxyWS.CLOSING = NativeWS.CLOSING;
+  ProxyWS.CLOSED = NativeWS.CLOSED;
+  window.WebSocket = ProxyWS;
+
+  // ---- lngtd script insertion -------------------------------------------
+  // The loader does createElement(&#x27;script&#x27;) + head.appendChild(script), so the
+  // URL is upgraded/routed here, before the browser starts the request.
+  const fixScript = (node) =&gt; {
+    if (!node || node.nodeType !== 1) return;
+    if (String(node.tagName || &#x27;&#x27;).toUpperCase() !== &#x27;SCRIPT&#x27;) return;
+    const raw = node.getAttribute &amp;&amp; node.getAttribute(&#x27;src&#x27;);
+    if (!raw) return;
+    const x = absolute(raw);
+    if (!x || !LNGTD.test(x.hostname)) return;
+    const mapped = httpTarget(x.href);
+    if (mapped &amp;&amp; mapped !== raw) node.setAttribute(&#x27;src&#x27;, mapped);
+  };
+
+  if (typeof Node === &#x27;function&#x27;) {
+    const appendChild = Node.prototype.appendChild;
+    const insertBefore = Node.prototype.insertBefore;
+    Node.prototype.appendChild = function (node) {
+      fixScript(node);
+      return appendChild.call(this, node);
+    };
+    Node.prototype.insertBefore = function (node, ref) {
+      fixScript(node);
+      return insertBefore.call(this, node, ref);
+    };
+  }
+
+  // index.html asks for the lngtd loader from here instead of a parser-inserted
+  // tag, so relay deployments can carry it too.
+  if (window.BONK_LNGTD) {
+    const loader = document.createElement(&#x27;script&#x27;);
+    loader.async = true;
+    loader.src = httpTarget(&#x27;https://lngtd.com/bonk.js&#x27;) || &#x27;https://lngtd.com/bonk.js&#x27;;
+    document.head.appendChild(loader);
+  }
+
+  // ---- EventSource -------------------------------------------------------
+  const NativeES = window.EventSource;
+  if (NativeES) {
+    function ProxyES(url, config) {
+      return new NativeES(httpTarget(url) || url, config);
+    }
+    ProxyES.prototype = NativeES.prototype;
+    window.EventSource = ProxyES;
+  }
+
+  // ---- sendBeacon --------------------------------------------------------
+  if (navigator.sendBeacon) {
+    const nativeBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      return nativeBeacon(httpTarget(url) || url, data);
+    };
+  }
+
+  // ---- expose diagnostics ------------------------------------------------
+  window.__bonk = {
+    proxy: true,
+    get relayOrigins() { return HTTP_ORIGINS.slice(); },
+    get relayIndex() { return httpIndex; },
+    get directWebSockets() { return wsDirect; },
+    reset() { wsDirect = false; wsIndex = 0; httpIndex = 0; },
+  };
+})();
+
+&lt;/script&gt;
+
+
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/roomlist.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/checkbox.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/maploadwindow.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/leveleditor.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/newbonklobby.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/ingamechat.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/simplemenu.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/pagelayout.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/skineditor.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/mapeditor.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/prettymenu.css&quot;&gt;
+	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;css/classicactive.css&quot; id=&quot;classicoverridecss&quot;&gt;
+
+	&lt;link href=&quot;js/colorpicker/color-picker.css&quot; rel=&quot;stylesheet&quot;&gt;
+
+
+	&lt;style&gt;
+	
+
+	@font-face {
+	  font-family: futurept_light;
+	  src: url(fonts/fptl.otf);
+	}
+	@font-face {
+	  font-family: futurept_book;
+	  src: url(fonts/fptbook.otf);
+	}
+	@font-face {
+	  font-family: futurept_book_fixed;
+	  src: url(fonts/fptbook_fixed_5.otf);
+	}
+	@font-face {
+	  font-family: futurept_medium;
+	  src: url(fonts/fptmed.otf);
+	}
+	@font-face{
+		font-family: futurept_b1;
+		src: url(fonts/futurept_7a255.otf);
+	}
+	@font-face{
+		font-family: futurept_bold;
+		src: url(fonts/fptb.otf);
+	}
+
+	
+
+
+
+
+	#bgreplay{
+		width:100%;
+		height:100%;
+		overflow: hidden;
+		position: absolute;
+		top:0;
+	}
+
+	#gamerenderer{
+
+		width: 100%;
+		height: 100%;
+		position: absolute;
+		top:0px;
+		left:0px;
+
+		margin: auto;
+		overflow: hidden;
+		visibility: hidden;
+	}
+
+	#r3dcanvas{
+		position : absolute;
+		left: 50%;
+		top: 50%;
+		-webkit-transform: translate(-50%, -50%);
+		-moz-transform: translate(-50%, -50%);
+		-ms-transform: translate(-50%, -50%);
+		transform: translate(-50%, -50%);
+	}
+
+
+	
+
+
+&lt;/style&gt;
+
+&lt;/head&gt;
+
+&lt;body&gt;
+
+&lt;div id=&quot;pagecontainer&quot;&gt;
+	
+
+
+
+
+
+
+&lt;div id=&quot;bonkiocontainer&quot;&gt;
+
+
+	&lt;div id=&quot;newbonkgamecontainer&quot;&gt;
+		&lt;div id=&quot;newbonklobby&quot;&gt;
+			&lt;div id=&quot;newbonklobby_playerbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;newbonklobby_boxtop newbonklobby_boxtop_classic&quot;&gt;Playing&lt;/div&gt;
+
+				&lt;div id=&quot;newbonklobby_playerbox_elementcontainer&quot; class=&quot;newbonklobby_elementcontainer&quot;&gt;
+					
+					&lt;div id=&quot;newbonklobby_playerbox_leftelementcontainer&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_playerbox_rightelementcontainer&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_playerbox_middleline&quot;&gt;&lt;/div&gt;
+
+				&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_ffabutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Join&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_teambuttonscontainer&quot;&gt;
+					&lt;div id=&quot;newbonklobby_bluebutton&quot; class=&quot;newbonklobby_teambutton brownButton brownButton_classic buttonShadow&quot;&gt;Join Blue&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_redbutton&quot; class=&quot;newbonklobby_teambutton brownButton brownButton_classic buttonShadow&quot;&gt;Join Red&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_greenbutton&quot; class=&quot;newbonklobby_teambutton brownButton brownButton_classic buttonShadow&quot;&gt;Join Green&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_yellowbutton&quot; class=&quot;newbonklobby_teambutton brownButton brownButton_classic buttonShadow&quot;&gt;Join Yellow&lt;/div&gt;
+
+				&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;newbonklobby_teamlockbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;newbonklobby_specbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;newbonklobby_boxtop newbonklobby_boxtop_classic&quot;&gt;Spectating&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_specbox_elementcontainer&quot; class=&quot;newbonklobby_elementcontainer&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_specbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Spectate&lt;/div&gt;
+			
+
+
+			&lt;/div&gt;
+			&lt;div id=&quot;newbonklobby_chatbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;newbonklobby_boxtop newbonklobby_boxtop_classic&quot;&gt;Chat&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_chat_lowerline&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_chat_lowerinstruction&quot;&gt;Press enter to send a message&lt;/div&gt;
+				&lt;input id=&quot;newbonklobby_chat_input&quot; type=&quot;text&quot; autocomplete=&quot;one-time-code&quot;&gt;
+				&lt;div id=&quot;newbonklobby_chat_content&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;newbonklobby_settingsbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;newbonklobby_boxtop newbonklobby_boxtop_classic&quot;&gt;Game Settings&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_modetext&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_mappreviewcontainer&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_maptext&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_mapauthortext&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_roundslabel&quot;&gt;Rounds to win:&lt;/div&gt;
+				&lt;input id=&quot;newbonklobby_roundsinput&quot; type=&quot;text&quot; maxlength=&quot;2&quot;&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_startbutton&quot;&gt;Start&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mapbutton&quot;&gt;Map&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_readybutton&quot;&gt;Ready&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_modebutton&quot;&gt;Mode&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_teamsbutton&quot;&gt;&lt;span id=&quot;newbonklobby_teams_middletext&quot;&gt;Teams Off&lt;/span&gt;&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_editorbutton&quot;&gt;Editor&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_settings_button brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_linkbutton&quot;&gt;&lt;/div&gt;
+				&lt;div class=&quot;newbonklobby_mode_menu&quot; id=&quot;newbonklobby_mode_menu&quot;&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_classic&quot;&gt;Classic&lt;/div&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_arrow&quot;&gt;Arrows&lt;/div&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_deatharrows&quot;&gt;Death Arrows&lt;/div&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_grapple&quot;&gt;Grapple&lt;/div&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_vtol&quot;&gt;VTOL&lt;/div&gt;
+					&lt;div class=&quot;newbonklobby_settings_button_mode brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_mode_football&quot;&gt;Football&lt;/div&gt;
+				&lt;/div&gt;
+				
+			&lt;/div&gt;
+			&lt;div id=&quot;newbonklobby_tooltip&quot;&gt;&lt;/div&gt;
+
+			&lt;div id=&quot;newbonklobby_votewindow_container&quot;&gt;
+				&lt;div id=&quot;newbonklobby_votewindow_fade&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;newbonklobby_votewindow&quot; class=&quot;windowShadow&quot;&gt;
+
+					&lt;div id=&quot;newbonklobby_votewindow_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_votewindow_top&quot;&gt;Map Vote&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_votewindow_thumbcontainer&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_votewindow_maptitle&quot;&gt;
+						&lt;span id=&quot;newbonklobby_votewindow_maptitle_name&quot;&gt;Apocalypse&lt;/span&gt;
+					&lt;/div&gt;
+					&lt;div id=&quot;newbonklobby_votewindow_mapauthor&quot;&gt;
+						&lt;span id=&quot;newbonklobby_votewindow_maptitle_by&quot;&gt;by &lt;/span&gt;
+						&lt;span id=&quot;newbonklobby_votewindow_maptitle_author&quot;&gt;MuadDib&lt;/span&gt;
+					&lt;/div&gt;
+
+					&lt;div id=&quot;newbonklobby_votewindow_flexcontainer&quot;&gt;
+						&lt;div class=&quot;newbonklobby_votewindow_flexitem&quot;&gt;
+							&lt;span class=&quot;newbonklobby_votewindow_votelabel&quot;&gt;Vote Down&lt;/span&gt;
+							&lt;div class=&quot;newbonklobby_votewindow_votebutton brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_votewindow_votebutton_down&quot;&gt;&lt;/div&gt;
+							&lt;span class=&quot;newbonklobby_votewindow_votecount&quot; id=&quot;newbonklobby_votewindow_votecount_down&quot;&gt;321&lt;/span&gt;
+						&lt;/div&gt;
+						&lt;div class=&quot;newbonklobby_votewindow_flexitem&quot;&gt;
+							&lt;span class=&quot;newbonklobby_votewindow_votelabel&quot;&gt;Vote Up&lt;/span&gt;
+							&lt;div class=&quot;newbonklobby_votewindow_votebutton brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_votewindow_votebutton_up&quot;&gt;&lt;/div&gt;
+							&lt;span class=&quot;newbonklobby_votewindow_votecount&quot; id=&quot;newbonklobby_votewindow_votecount_up&quot;&gt;988&lt;/span&gt;
+						&lt;/div&gt;
+						&lt;div class=&quot;newbonklobby_votewindow_flexitem&quot;&gt;
+							&lt;span class=&quot;newbonklobby_votewindow_votelabel&quot;&gt;Favourite&lt;/span&gt;
+							&lt;div class=&quot;newbonklobby_votewindow_votebutton brownButton brownButton_classic buttonShadow&quot; id=&quot;newbonklobby_votewindow_votebutton_favourite&quot;&gt;&lt;/div&gt;
+						&lt;/div&gt;
+
+					&lt;/div&gt;
+
+				&lt;/div&gt;
+			&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;mapeditorcontainer&quot;&gt;
+			&lt;div id=&quot;mapeditor&quot;&gt;
+
+				&lt;div id=&quot;mapeditor_leftbox&quot;&gt;
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Elements&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_leftbox_scrollcontainer&quot;&gt;
+					
+
+					&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_leftbox_bottombuttoncontainer&quot;&gt;
+						&lt;div id=&quot;mapeditor_leftbox_addbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_leftbox_bottombutton&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_deletebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_leftbox_bottombutton&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_copybutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_leftbox_bottombutton&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_upbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_leftbox_bottombutton&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_downbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_leftbox_bottombutton&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_newcolorbox&quot;&gt;&lt;/div&gt;
+					&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_leftbox_copywindow&quot;&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowtitle&quot;&gt;
+							Move
+						&lt;/div&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowitemrow&quot;&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_mvx&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_mvx&quot;&gt;Invert X&lt;/label&gt;&lt;/div&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_mvy&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_mvy&quot;&gt;Invert Y&lt;/div&gt;
+						&lt;/div&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowtitle&quot;&gt;
+							Mirror
+						&lt;/div&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowitemrow&quot;&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_mix&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_mix&quot;&gt;X&lt;/label&gt;&lt;/div&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_miy&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_miy&quot;&gt;Y&lt;/label&gt;&lt;/div&gt;
+						&lt;/div&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowtitle&quot;&gt;
+							Rotate
+						&lt;/div&gt;
+						&lt;div class=&quot;mapeditor_leftbox_copywindowitemrow&quot;&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_r-90&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_r-90&quot;&gt;-90&lt;/label&gt;&lt;/div&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_r180&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_r180&quot;&gt;180&lt;/label&gt;&lt;/div&gt;
+							&lt;div class=&quot;mapeditor_leftbox_copywindowitem&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_leftbox_copywindow_r90&quot;/&gt;&lt;label for=&quot;mapeditor_leftbox_copywindow_r90&quot;&gt;+90&lt;/label&gt;&lt;/div&gt;
+						&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_copywindowbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Copy&lt;/div&gt;
+					&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_leftbox_createmenucontainerleft&quot;&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_gear&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Gear Joint&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_spawn&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Spawn&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_capzone&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Cap Zone&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_np&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Platform: No-physics&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_d&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Platform: Moving &lt;/div&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_s&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Platform: Stationary&lt;/div&gt;
+						
+					&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_leftbox_createmenucontainerright&quot;&gt;
+						&lt;div id=&quot;mapeditor_leftbox_createmenu_platformmenu&quot;&gt;
+							&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_polygon&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Polygon&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_circle&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Circle&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_leftbox_createmenu_platform_rectangle&quot; class=&quot;mapeditor_leftbox_createbutton brownButton brownButton_classic buttonShadow&quot;&gt;Rectangle&lt;/div&gt;
+							
+						&lt;/div&gt;
+					&lt;/div&gt;
+				&lt;/div&gt;
+
+				&lt;div id=&quot;mapeditor_midbox&quot;&gt;
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Preview&lt;/div&gt;
+					
+					&lt;div id=&quot;mapeditor_midbox_flexcontainer&quot;&gt;
+
+						&lt;div id=&quot;mapeditor_midbox_previewcontainer&quot;&gt;
+							&lt;div id=&quot;mapeditor_midbox_leftbuttoncontainer&quot;&gt;
+								&lt;div id=&quot;mapeditor_midbox_undobutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_redobutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_settingsbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_grid&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+							&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_midbox_rightbuttoncontainer&quot;&gt;
+								
+								&lt;div id=&quot;mapeditor_midbox_zoom_reset&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_zoom_out&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								
+								&lt;div id=&quot;mapeditor_midbox_zoom_in&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_playbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_testbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+							&lt;/div&gt;
+							&lt;span id=&quot;mapeditor_midbox_cancel_drawing&quot; class=&quot;mapeditor_zoomtext&quot;&gt;CANCEL DRAWING&lt;/span&gt;
+						&lt;/div&gt;
+
+						&lt;div id=&quot;mapeditor_midbox_flexother&quot;&gt;
+
+							&lt;div id=&quot;mapeditor_midbox_shapecount&quot;&gt;&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_midbox_modebox&quot;&gt;
+								&lt;span&gt;For mode:&lt;/span&gt;
+							&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_midbox_explain&quot; class=&quot;windowShadow&quot;&gt;&lt;/div&gt;
+
+							&lt;div id=&quot;mapeditor_midbox_buttoncontainer&quot;&gt;
+								&lt;div id=&quot;mapeditor_midbox_newbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_midbox_bottombuttons&quot;&gt;New&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_loadbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_midbox_bottombuttons&quot;&gt;Load&lt;/div&gt;
+								&lt;div id=&quot;mapeditor_midbox_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_midbox_bottombuttons&quot;&gt;Save&lt;/div&gt;
+							&lt;/div&gt;
+
+						&lt;/div&gt;
+
+					&lt;/div&gt;
+
+					
+					
+
+				&lt;/div&gt;
+
+				&lt;div id=&quot;mapeditor_rightbox&quot;&gt;
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Properties&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;mapeditor_rightbox_namefield&quot; class=&quot;fieldShadow&quot; value=&quot;&quot;&gt;
+					&lt;div id=&quot;mapeditor_rightbox_scrollcontainer&quot;&gt;
+						&lt;div id=&quot;mapeditor_rightbox_platformparams&quot;&gt;
+
+							&lt;div id=&quot;mapeditor_rightbox_basicheading&quot; class=&quot;mapeditor_table_heading_div&quot;&gt;
+								&lt;span class=&quot;mapeditor_rightbox_heading&quot;&gt;Basic Properties&lt;/span&gt;&lt;span class=&quot;mapeditor_rightbox_heading_pm&quot;&gt;+&lt;/span&gt;
+							&lt;/div&gt;
+							&lt;table id=&quot;mapeditor_rightbox_table_simple&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_type&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Move Type&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+									&lt;select id=&quot;mapeditor_rightbox_table_type&quot;&gt;
+										&lt;option value=&quot;s&quot;&gt;Stationary&lt;/option&gt;
+										&lt;option value=&quot;d&quot;&gt;Free Moving&lt;/option&gt;
+										&lt;option value=&quot;k&quot;&gt;Kinematic&lt;/option&gt;
+									&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr id=&quot;mapeditor_bp_x&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;X&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_x_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_x&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_x_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_y&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Y&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_y_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_y&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_y_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_angle&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Angle&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_angle_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_angle&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_angle_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_bounciness&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Bounciness&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_restitution_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_restitution&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_restitution_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_density&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Density&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_density_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_density&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_density_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_bp_friction&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Friction&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_friction_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_friction&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_friction_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr id=&quot;mapeditor_bp_fricplayers&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Fric Players&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;select id=&quot;mapeditor_rightbox_table_frictionplayers&quot;&gt;
+											&lt;option value=&quot;true&quot;&gt;Yes&lt;/option&gt;
+											&lt;option value=&quot;false&quot;&gt;No&lt;/option&gt;
+										&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr id=&quot;mapeditor_bp_bullet&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Anti Tunnel&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_bullet&quot;/&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr id=&quot;mapeditor_bp_collidegroup&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Collide Group&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;select id=&quot;mapeditor_rightbox_table_filtercategory&quot;&gt;
+											&lt;option value=&quot;a&quot;&gt;A&lt;/option&gt;
+											&lt;option value=&quot;b&quot;&gt;B&lt;/option&gt;
+											&lt;option value=&quot;c&quot;&gt;C&lt;/option&gt;
+											&lt;option value=&quot;d&quot;&gt;D&lt;/option&gt;
+										&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_collidewith&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Collide With&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_collideP&quot;/&gt;&lt;label for=&quot;mapeditor_rightbox_table_collideP&quot;&gt;Players&lt;/label&gt;&lt;br&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_collideA&quot;/&gt;&lt;label for=&quot;mapeditor_rightbox_table_collideA&quot;&gt;A&lt;/label&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_collideB&quot;/&gt;&lt;label for=&quot;mapeditor_rightbox_table_collideB&quot;&gt;B&lt;/label&gt; &lt;br&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_collideC&quot;/&gt;&lt;label for=&quot;mapeditor_rightbox_table_collideC&quot;&gt;C&lt;/label&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_collideD&quot;/&gt;&lt;label for=&quot;mapeditor_rightbox_table_collideD&quot;&gt;D&lt;/label&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Force Zone&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_forcezone&quot;/&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr id=&quot;mapeditor_bp_forcezonetype&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Type&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;select id=&quot;mapeditor_rightbox_table_forcezonetype&quot; style=&quot;font-size: 13px&quot;&gt;
+											&lt;option value=&quot;0&quot;&gt;Absolute&lt;/option&gt;
+											&lt;option value=&quot;1&quot;&gt;Relative&lt;/option&gt;
+											&lt;option value=&quot;2&quot;&gt;Center Push&lt;/option&gt;
+											&lt;option value=&quot;3&quot;&gt;Center Pull&lt;/option&gt;
+										&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_centerforce&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Force Amount&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_forcezone_centerforce_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_forcezone_centerforce&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_forcezone_centerforce_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_x&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;X Amount&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_fzx_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_forcezone_x&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_fzx_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_y&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Y Amount&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_fzy_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_forcezone_y&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_fzy_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_d&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Push Players&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_forcezone_d&quot;/&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_p&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Push Platforms&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_forcezone_p&quot;/&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+								&lt;tr  id=&quot;mapeditor_bp_forcezone_a&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Push Arrows&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;input type=&quot;checkbox&quot; id=&quot;mapeditor_rightbox_table_forcezone_a&quot;/&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								
+							&lt;/table&gt;
+							&lt;div id=&quot;mapeditor_rightbox_dynamicheading&quot; class=&quot;mapeditor_table_heading_div&quot;&gt;
+								&lt;span id=&quot;mapeditor_rightbox_dynamic_header&quot; class=&quot;mapeditor_rightbox_heading&quot;&gt;Movement Properties&lt;/span&gt;&lt;span class=&quot;mapeditor_rightbox_heading_pm&quot;&gt;+&lt;/span&gt;
+							&lt;/div&gt;
+							&lt;table id=&quot;mapeditor_rightbox_table_dynamic&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+								&lt;tr id=&quot;mapeditor_mv_xv&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Start Speed X&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_xvel_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_xvel&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_xvel_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr  id=&quot;mapeditor_mv_yv&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Start Speed Y&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_yvel_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_yvel&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_yvel_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_startspin&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Start Spin&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_sspin_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_av&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_sspin_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_lineardrag&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Linear Drag&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_ld_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_ld&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_ld_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_spindrag&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Spin Drag&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_sd_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_ad&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_sd_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_fixedrotation&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Fixed Rotation&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;select id=&quot;mapeditor_rightbox_table_fixedrotation&quot;&gt;
+											&lt;option value=&quot;true&quot;&gt;Yes&lt;/option&gt;
+											&lt;option value=&quot;false&quot;&gt;No&lt;/option&gt;
+										&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_xforce&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Apply X Force&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cfx_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_cfx&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cfx_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_yforce&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Apply Y Force&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cfy_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_cfy&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cfy_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_fd&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Force Direction&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;select id=&quot;mapeditor_rightbox_table_forcedirection&quot;&gt;
+											&lt;option value=&quot;false&quot;&gt;Relative&lt;/option&gt;
+											&lt;option value=&quot;true&quot;&gt;Absolute&lt;/option&gt;
+										&lt;/select&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+
+								&lt;tr id=&quot;mapeditor_mv_at&quot;&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_leftcell&quot;&gt;Apply Torque&lt;/td&gt;
+									&lt;td class=&quot;mapeditor_rightbox_table_rightcell&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cft_down&quot;&gt;-&lt;/div&gt;
+										&lt;input id=&quot;mapeditor_rightbox_table_cft&quot; type=&quot;text&quot; class=&quot;mapeditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+										&lt;div class=&quot;mapeditor_field_button fieldShadow&quot; id=&quot;mapeditor_cft_up&quot;&gt;+&lt;/div&gt;
+									&lt;/td&gt;
+								&lt;/tr&gt;
+						
+							&lt;/table&gt;
+
+
+							&lt;div id=&quot;mapeditor_rightbox_jointheading&quot; class=&quot;mapeditor_table_heading_div&quot;&gt;
+								&lt;span class=&quot;mapeditor_rightbox_heading&quot;&gt;Joint Properties&lt;/span&gt;&lt;span class=&quot;mapeditor_rightbox_heading_pm&quot;&gt;+&lt;/span&gt;
+							&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_rightbox_jointtablecontainer&quot;&gt;
+
+								&lt;div id=&quot;mapeditor_rightbox_jointwarning&quot;&gt;Remember to set Basic Properties &gt; Move Type to &quot;Free Moving&quot; or joints will do nothing&lt;/div&gt;
+								
+								&lt;div id=&quot;mapeditor_rightbox_newjointmenucontainer&quot;&gt;
+									&lt;div id=&quot;mapeditor_rightbox_newjointbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Add New Joint&lt;/div&gt;
+									&lt;div id=&quot;mapeditor_rightbox_newjointmenu&quot;&gt;
+										&lt;div id=&quot;mapeditor_rightbox_newjointmenu_rv&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_rightbox_newjointmenu_item&quot;&gt;Rotating&lt;/div&gt;
+										&lt;div id=&quot;mapeditor_rightbox_newjointmenu_rod&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_rightbox_newjointmenu_item&quot;&gt;Rod&lt;/div&gt;
+										&lt;div id=&quot;mapeditor_rightbox_newjointmenu_lpj&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_rightbox_newjointmenu_item&quot;&gt;Follows Path&lt;/div&gt;
+										&lt;div id=&quot;mapeditor_rightbox_newjointmenu_lsj&quot; class=&quot;brownButton brownButton_classic buttonShadow mapeditor_rightbox_newjointmenu_item&quot;&gt;Springy&lt;/div&gt;
+										
+									&lt;/div&gt;
+								&lt;/div&gt;
+							&lt;/div&gt;
+
+
+							&lt;div id=&quot;mapeditor_rightbox_shapeheading&quot; class=&quot;mapeditor_table_heading_div&quot;&gt;
+								&lt;span class=&quot;mapeditor_rightbox_heading&quot;&gt;Shape Properties&lt;/span&gt;&lt;span class=&quot;mapeditor_rightbox_heading_pm&quot;&gt;+&lt;/span&gt;
+							&lt;/div&gt;
+							&lt;div id=&quot;mapeditor_rightbox_shapetablecontainer&quot;&gt;
+								
+								&lt;div id=&quot;mapeditor_rightbox_shapeaddcontainer&quot;&gt;
+									&lt;div id=&quot;mapeditor_rightbox_addnewshapebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;
+									Add New Shape&lt;/div&gt;
+
+									&lt;div id=&quot;mapeditor_rightbox_shapeaddmenucontainer&quot;&gt;
+										
+										&lt;div id=&quot;mapeditor_rightbox_shapeaddmenu_polygon&quot; class=&quot;buttonShadow brownButton brownButton_classic&quot;&gt;Polygon&lt;/div&gt;
+										&lt;div id=&quot;mapeditor_rightbox_shapeaddmenu_circle&quot; class=&quot;buttonShadow brownButton brownButton_classic&quot;&gt;Circle&lt;/div&gt;
+										&lt;div id=&quot;mapeditor_rightbox_shapeaddmenu_rectangle&quot; class=&quot;buttonShadow brownButton brownButton_classic&quot;&gt;Rectangle&lt;/div&gt;
+										
+									&lt;/div&gt;
+
+								&lt;/div&gt;
+
+							&lt;/div&gt;
+
+
+
+							
+						&lt;/div&gt;
+
+						&lt;div id=&quot;mapeditor_rightbox_spawnparams&quot;&gt;
+
+							&lt;table id=&quot;mapeditor_rightbox_table_spawn&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+
+
+							&lt;/table&gt;
+
+						&lt;/div&gt;
+
+						&lt;div id=&quot;mapeditor_rightbox_capzoneparams&quot;&gt;
+
+							&lt;table id=&quot;mapeditor_rightbox_table_capzone&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+
+
+							&lt;/table&gt;
+
+						&lt;/div&gt;
+
+						&lt;div id=&quot;mapeditor_rightbox_mapparams&quot;&gt;
+
+							&lt;table id=&quot;mapeditor_rightbox_table_mapparams&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+
+
+							&lt;/table&gt;
+
+						&lt;/div&gt;
+
+						&lt;div id=&quot;mapeditor_rightbox_gearjointparams&quot;&gt;
+
+							&lt;table id=&quot;mapeditor_rightbox_table_gearjoint&quot; class=&quot;mapeditor_rightbox_table&quot;&gt;
+
+
+							&lt;/table&gt;
+
+						&lt;/div&gt;
+
+					&lt;/div&gt;
+
+					&lt;div id=&quot;mapeditor_colorpicker&quot;&gt;
+
+						&lt;span id=&quot;mapeditor_colorpicker_currentlabel&quot;&gt;New&lt;/span&gt;
+						&lt;span id=&quot;mapeditor_colorpicker_newlabel&quot;&gt;Current&lt;/span&gt;
+						&lt;br&gt;
+						&lt;div id=&quot;mapeditor_colorpicker_lefttile&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_colorpicker_righttile&quot;&gt;&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_colorpicker_canvas_container&quot;&gt;
+							&lt;canvas id=&quot;mapeditor_colorpicker_canvas&quot; width=&quot;200&quot; height=&quot;250&quot;&gt;&lt;/canvas&gt;
+							&lt;canvas id=&quot;mapeditor_colorpicker_canvas_crosshair&quot; width=&quot;200&quot; height=&quot;250&quot;&gt;&lt;/canvas&gt;
+						&lt;/div&gt;
+						&lt;span id=&quot;mapeditor_colorpicker_saturationlabel&quot;&gt;Saturation&lt;/span&gt;
+						&lt;input type=&quot;range&quot; class=&quot;compactSlider compactSlider_classic&quot; min=&quot;0&quot; max=&quot;1&quot; value=&quot;0.5&quot; step=&quot;0.01&quot; class=&quot;slider&quot; id=&quot;mapeditor_colorpicker_brightness_slider&quot;&gt;
+
+
+
+						&lt;div id=&quot;mapeditor_colorpicker_existingcontainer&quot;&gt;&lt;/div&gt;
+
+						
+						&lt;div id=&quot;mapeditor_colorpicker_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+						&lt;div id=&quot;mapeditor_colorpicker_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
+						&lt;image src=&quot;graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;mapeditor_colorpicker_crosshaircache&quot;&gt;
+
+					&lt;/div&gt;
+
+				&lt;/div&gt;
+
+
+				&lt;div id=&quot;mapeditor_save_window&quot; class=&quot;windowShadow&quot;&gt;
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Save Map&lt;/div&gt;
+					&lt;span id=&quot;mapeditor_save_window_label&quot;&gt;Map name&lt;/span&gt;
+					&lt;input id=&quot;mapeditor_save_window_field&quot; maxlength=&quot;25&quot; class=&quot;whiteInputField windowShadow&quot; spellcheck=&quot;false&quot;&gt;
+					&lt;select id=&quot;mapeditor_save_window_public&quot;&gt;
+						&lt;option value=&quot;0&quot;&gt;Private&lt;/option&gt;
+						&lt;option value=&quot;1&quot;&gt;Public&lt;/option&gt;
+					&lt;/select&gt;
+					&lt;div id=&quot;mapeditor_save_window_cancel&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_save_window_save&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;
+						&lt;span&gt;Save&lt;/span&gt;
+						&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+					&lt;/div&gt;
+				&lt;/div&gt;
+
+				&lt;div id=&quot;mapeditor_save_overwrite_window&quot; class=&quot;windowShadow&quot;&gt;
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Overwrite Map&lt;/div&gt;
+					&lt;span id=&quot;mapeditor_save_overwrite_window_label&quot;&gt;You already have a map saved with that name. Overwrite it?&lt;/span&gt;
+					&lt;div id=&quot;mapeditor_save_overwrite_window_cancel&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+					&lt;div id=&quot;mapeditor_save_overwrite_window_save&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;
+						&lt;span&gt;Overwrite&lt;/span&gt;
+						&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+					&lt;/div&gt;
+				&lt;/div&gt;
+
+			&lt;/div&gt;
+			&lt;div id=&quot;mapeditor_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+		&lt;/div&gt;
+
+		&lt;div id=&quot;maploadwindowcontainer&quot;&gt;
+			&lt;div id=&quot;maploadwindow&quot;&gt;
+				&lt;div id=&quot;maploadwindowtopbar&quot; class=&quot;windowTopBar_classic&quot;&gt;Level Select&lt;/div&gt;
+				
+				&lt;div id=&quot;maploadwindowgreybar&quot;&gt;&lt;/div&gt;
+				&lt;input type=&quot;text&quot; id=&quot;maploadwindowsearchinput&quot; spellcheck=&quot;false&quot; autocomplete=&quot;off&quot; value=&quot;&quot; class=&quot;fieldShadow&quot;&gt;
+				&lt;div id=&quot;maploadwindowsearchbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Search&lt;/div&gt;
+				&lt;span id=&quot;maploadwindowstatustext&quot;&gt;&lt;/span&gt;
+				&lt;div id=&quot;maploadwindowmapscontainer&quot;&gt;&lt;/div&gt;
+
+				&lt;div id=&quot;maploadwindowhotnessslider&quot;&gt;
+					&lt;span id=&quot;maploadwindowhotnessnewestspan&quot;&gt;NEWEST&lt;/span&gt;
+					&lt;span id=&quot;maploadwindowhotnesshighestratedspan&quot;&gt;TOP RATED&lt;/span&gt;
+
+				  &lt;input type=&quot;range&quot; class=&quot;compactSlider compactSlider_classic&quot; min=&quot;1&quot; max=&quot;7&quot; value=&quot;4&quot; step=&quot;1&quot; id=&quot;maploadwindowhotnesssliderinput&quot;&gt;
+				&lt;/div&gt;
+
+				&lt;div class=&quot;dropdown-container buttonShadow&quot; id=&quot;maploadtypedropdown&quot;&gt;
+					&lt;img class=&quot;dropdown-arrow&quot; id = &quot;maploadtypedropdownarrow&quot; src=&quot;graphics/dropdownarrow_light.png&quot;&gt;
+					&lt;div class=&quot;dropdown-title dropdown_classic&quot; id=&quot;maploadtypedropdowntitle&quot;&gt;Select...&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption11&quot;&gt;PICKS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption8&quot;&gt;HOT&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption_hotdeatharrows&quot;&gt;DEATH ARROWS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption7&quot;&gt;MY MAPS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption10&quot;&gt;MY FAVS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption1&quot;&gt;BONK 1: TOP RATED&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption2&quot;&gt;BONK 1: COMMUNITY PICKS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption3&quot;&gt;BONK 1: MY MAPS&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption4&quot;&gt;BONK 1: MY FAVS&lt;/div&gt;
+					
+
+				&lt;/div&gt;
+
+				&lt;div id=&quot;maploadwindowsearchoptions&quot;&gt;
+					&lt;div id=&quot;maploadwindowsearchoptions_nameindicator&quot; class=&quot;maploadwindowoptionselected&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;maploadwindowsearchoptions_namelabel&quot;&gt;MAP NAME&lt;/div&gt;
+					&lt;div id=&quot;maploadwindowsearchoptions_authorindicator&quot; class=&quot;maploadwindowoptionselected&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;maploadwindowsearchoptions_authorlabel&quot;&gt;AUTHOR&lt;/div&gt;
+					&lt;div id=&quot;maploadwindowsearchoptions_sortby&quot;&gt;SORT BY: BEST&lt;/div&gt;
+				&lt;/div&gt;
+
+			&lt;/div&gt;
+
+			&lt;div id=&quot;maploadwindow_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;gamerenderer&quot;&gt;&lt;/div&gt;
+		&lt;div id=&quot;ingamechatbox&quot;&gt;
+			&lt;div id=&quot;ingamechatcontent&quot;&gt;&lt;/div&gt;
+			&lt;input type=&quot;text&quot; id =&quot;ingamechatinputtext&quot; spellcheck=&quot;false&quot; autocomplete=&quot;one-time-code&quot;&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingametutorial&quot;&gt;
+			&lt;span id=&quot;ingametutorial_title&quot;&gt;&lt;/span&gt;
+			&lt;span id=&quot;ingametutorial_text&quot;&gt;&lt;/span&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingamevotewindow&quot;&gt;
+			&lt;span id=&quot;ingamevotewindow_title&quot;&gt;Good Map?&lt;/span&gt;
+			&lt;div id=&quot;ingamevotewindow_upvote&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;ingamevotewindow_downvote&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingamewinner&quot;&gt;
+			&lt;div id=&quot;ingamewinner_skin&quot;&gt;
+				&lt;div id=&quot;ingamewinner_skin_skin&quot;&gt;&lt;/div&gt;
+				&lt;svg id=&quot;ingamewinner_skin_x&quot; width=&quot;200&quot; height=&quot;200&quot;&gt;
+				   &lt;circle cx=&quot;100&quot; cy=&quot;91&quot; r=&quot;82&quot; stroke=&quot;white&quot; stroke-width=&quot;5&quot; fill=&quot;none&quot; /&gt;
+				&lt;/svg&gt; 
+			&lt;/div&gt;
+			&lt;div id=&quot;ingamewinner_top&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;ingamewinner_bottom&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;ingamewinner_scores&quot;&gt;
+				&lt;div id=&quot;ingamewinner_scores_top&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;ingamewinner_scores_left&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;ingamewinner_scores_right&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingamecountdown&quot;&gt;
+			&lt;div id=&quot;ingamecountdown_top&quot;&gt;Round starts in&lt;/div&gt;
+			&lt;div id=&quot;ingamecountdown_text&quot;&gt;3&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingamemapcredit&quot;&gt;
+			&lt;div id=&quot;ingamemapcredit_name&quot;&gt;Meridian&lt;/div&gt;
+			&lt;div id=&quot;ingamemapcredit_by&quot;&gt;by&lt;/div&gt;
+			&lt;div id=&quot;ingamemapcredit_author&quot;&gt;Fantao&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;ingametextwarnings&quot;&gt;
+			&lt;div class=&quot;ingametextwarnings_warning&quot; id=&quot;ingametextwarning_spectating&quot;&gt;
+				&lt;p&gt;You are currently spectating. You will join this game at the start of the next round.&lt;/p&gt;
+			&lt;/div&gt;
+			&lt;div class=&quot;ingametextwarnings_warning&quot; id=&quot;ingametextwarning_afk&quot;&gt;
+				&lt;p&gt;You are about to be kicked for inactivity, press any movement key to stay in this room!&lt;/p&gt;
+			&lt;/div&gt;
+			&lt;div class=&quot;ingametextwarnings_warning&quot; id=&quot;ingametextwarning_matchedsoon&quot;&gt;
+				&lt;p&gt;You will be matched with other players soon&lt;/p&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;leaveconfirmwindowcontainer&quot;&gt;
+			&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+			&lt;div id = &quot;leaveconfirmwindow&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div id=&quot;leaveconfirmwindow_top&quot;&gt;Leave Game?&lt;/div&gt;
+				&lt;div id=&quot;leaveconfirmwindow_text1&quot;&gt;You are about to leave this game.&lt;/div&gt;
+				&lt;div id=&quot;leaveconfirmwindow_text2&quot;&gt;Are you sure?&lt;/div&gt;
+				&lt;div id=&quot;leaveconfirmwindow_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+				&lt;div id=&quot;leaveconfirmwindow_okbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Ok&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+		&lt;div id=&quot;hostleaveconfirmwindowcontainer&quot;&gt;
+			&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+			&lt;div id = &quot;hostleaveconfirmwindow&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_top&quot;&gt;Leave Game?&lt;/div&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_text1&quot;&gt;You are about to leave this game.&lt;/div&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_text2&quot;&gt;Are you sure?&lt;/div&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_okbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Ok&lt;/div&gt;
+				&lt;div id=&quot;hostleaveconfirmwindow_endbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;End Room&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+
+
+		
+
+	&lt;/div&gt;&lt;!--end newbonkgamecontainer--&gt;
+
+
+
+	&lt;div id=&quot;mainmenuelements&quot;&gt;
+
+		&lt;div id=&quot;bgreplay&quot;&gt;
+			&lt;input type=&quot;range&quot; id=&quot;bgreplay_timescrub&quot; min=&quot;0.1&quot; max=&quot;1&quot; step=&quot;0.01&quot; value=&quot;1&quot;&gt;
+			
+		&lt;/div&gt;
+
+		&lt;div id=&quot;classicmenu&quot;&gt;
+			&lt;div id=&quot;classic_mid&quot;&gt;
+
+				&lt;div id=&quot;classic_mid_quickplay&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;Quick Play&lt;/div&gt;
+				&lt;div id=&quot;classic_mid_customgame&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;Custom Game&lt;/div&gt;
+				&lt;div id=&quot;classic_mid_news&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;News&lt;/div&gt;
+				&lt;div id=&quot;classic_mid_skins&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;Skins&lt;/div&gt;
+				&lt;div id=&quot;classic_mid_friendlist&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;Friend List&lt;/div&gt;
+				&lt;div id=&quot;classic_mid_tutorial&quot; class=&quot;brownButton brownButton_classic classic_mid_buttons&quot;&gt;Tutorial&lt;/div&gt;
+
+			&lt;/div&gt;
+			
+		&lt;/div&gt;
+
+		&lt;div id=&quot;autoLoginContainer&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div id=&quot;autoLogin_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Welcome Back&lt;/div&gt;
+			&lt;div id=&quot;autoLogin_text&quot; class=&quot;windowShadow&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;autoLogin_cancelButton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;guestOrAccountContainer&quot;&gt;
+
+			&lt;div id=&quot;guestOrAccountContainer_guestBox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Guest&lt;/div&gt;
+				&lt;div class=&quot;guestOrAccountContainerLabelBox guestOrAccountContainerLabelSingleLine&quot;&gt;Play without an account&lt;/div&gt;
+				&lt;div id=&quot;guestOrAccountContainer_guestButton&quot; class=&quot;brownButton brownButton_classic buttonShadow thickerText&quot;&gt;Play as Guest&lt;/div&gt;
+			&lt;/div&gt;
+
+			&lt;div id=&quot;guestOrAccountContainer_accountBox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Account&lt;/div&gt;
+				&lt;div class=&quot;guestOrAccountContainerLabelBox&quot;&gt;Creating an account allows you to level up, create maps, and add friends&lt;/div&gt;
+				&lt;div id=&quot;guestOrAccountContainer_accountButton&quot; class=&quot;brownButton brownButton_classic buttonShadow thickerText&quot;&gt;Login or Register&lt;/div&gt;
+			&lt;/div&gt;
+
+
+			
+			
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;guestContainer&quot; class=&quot;windowShadow&quot;&gt;
+
+			
+			&lt;div id=&quot;guest_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Guest Settings&lt;/div&gt;
+			&lt;div id=&quot;guest_skinbox&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;guest_namelabel&quot;&gt;Choose Your Name&lt;/div&gt;
+			&lt;input type=&quot;text&quot; id=&quot;guest_nametext&quot; class=&quot;loginwindow_field fieldShadow&quot; value=&quot;New Player&quot; maxlength=&quot;15&quot;&gt;
+			&lt;div id=&quot;guest_colorlabel&quot;&gt;Color&lt;/div&gt;
+			&lt;div id=&quot;guestPlayButton&quot; class=&quot;brownButton brownButton_classic buttonShadow thickerText&quot;&gt;Play as Guest&lt;/div&gt;
+			&lt;div id=&quot;guest_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		
+
+		&lt;div id=&quot;accountContainer&quot;&gt;
+
+			&lt;div id=&quot;loginwindow&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div id=&quot;loginwindow_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Log In&lt;/div&gt;
+				&lt;div id=&quot;loginwindow_usernamelabel&quot;&gt;Username&lt;/div&gt;
+				&lt;div id=&quot;loginwindow_passwordlabel&quot;&gt;Password&lt;/div&gt;
+				&lt;form&gt;
+				&lt;input id=&quot;loginwindow_username&quot; class=&quot;usernameField loginwindow_field fieldShadow &quot; autocomplete=&quot;username&quot;&gt;
+				&lt;input type=&quot;password&quot; id=&quot;loginwindow_password&quot; class=&quot;passwordField loginwindow_field fieldShadow&quot;  autocomplete=&quot;current-password&quot;&gt;
+				&lt;/form&gt;
+				
+				&lt;label class=&quot;control control-checkbox login_remember_container&quot;&gt;
+					&lt;div id=&quot;loginwindow_remember_label&quot;&gt;Stay logged in&lt;/div&gt;
+					&lt;input type=&quot;checkbox&quot; id=&quot;loginwindow_remember_checkbox&quot;/&gt;
+					&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+				&lt;/label&gt;
+			
+				&lt;div id=&quot;loginwindow_submitbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow thickerText&quot;&gt;
+					&lt;span class=&quot;nomouse&quot;&gt;Log In&lt;/span&gt;
+					&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+
+
+
+			&lt;div id=&quot;registerwindow&quot; class=&quot;windowShadow&quot;&gt;
+				
+				&lt;div id=&quot;registerwindow_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Register&lt;/div&gt;
+				&lt;div id=&quot;registerwindow_usernamelabel&quot;&gt;Choose a username&lt;/div&gt;
+				&lt;div id=&quot;registerwindow_passwordlabel&quot;&gt;Choose a password&lt;/div&gt;
+				&lt;div id=&quot;registerwindow_explain&quot;&gt;&lt;/div&gt;
+				&lt;form&gt;
+				&lt;input id=&quot;registerwindow_username&quot; class=&quot;usernameField loginwindow_field fieldShadow&quot; autocomplete=&quot;username&quot;&gt;
+				&lt;input type=&quot;password&quot; id=&quot;registerwindow_password&quot; class=&quot;passwordField loginwindow_field fieldShadow&quot;  autocomplete=&quot;new-password&quot;&gt;
+				&lt;/form&gt;
+				
+				&lt;label class=&quot;control control-checkbox register_remember_container&quot;&gt;
+					&lt;div id=&quot;registerwindow_remember_label&quot;&gt;Stay logged in&lt;/div&gt;
+					&lt;input type=&quot;checkbox&quot; id=&quot;registerwindow_remember_checkbox&quot;/&gt;
+					&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+				&lt;/label&gt;
+
+				&lt;div id=&quot;registerwindow_submitbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow thickerText&quot;&gt;
+					&lt;span class=&quot;nomouse&quot;&gt;Register&lt;/span&gt;
+					&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+				&lt;/div&gt;
+
+
+
+
+			&lt;/div&gt;
+
+			&lt;div id=&quot;account_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+			&lt;div id=&quot;loginfieldtip&quot;&gt;
+				&lt;div id=&quot;loginfieldtippointer&quot;&gt;&lt;/div&gt;
+				&lt;span id=&quot;loginfieldtip_text&quot;&gt;Start Text&lt;/span&gt;
+			&lt;/div&gt;
+
+			&lt;div id=&quot;registerfieldtip&quot;&gt;
+				&lt;div id=&quot;registerfieldtippointer&quot;&gt;&lt;/div&gt;
+				&lt;span id=&quot;registerfieldtip_text&quot;&gt;Start Text&lt;/span&gt;
+			&lt;/div&gt;
+
+		&lt;/div&gt;
+
+
+
+		&lt;div id=&quot;skinmanager&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Skin Manager&lt;/div&gt;
+			&lt;div id=&quot;skinmanager_allicons&quot;&gt;
+				&lt;div id=&quot;skinmanager_skin1&quot; class=&quot;skinmanager_iconcontainer&quot;&gt;
+					&lt;div id=&quot;skinmanager_skin1_icon&quot; class=&quot;skinmanager_icon&quot;&gt;&lt;/div&gt;
+					&lt;span id=&quot;skinmanager_skin1_activetext&quot; class=&quot;skinmanager_activetext&quot;&gt;Active&lt;/span&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;skinmanager_skin2&quot; class=&quot;skinmanager_iconcontainer&quot;&gt;
+					&lt;div id=&quot;skinmanager_skin2_icon&quot; class=&quot;skinmanager_icon&quot;&gt;&lt;/div&gt;
+					&lt;span id=&quot;skinmanager_skin2_activetext&quot; class=&quot;skinmanager_activetext&quot;&gt;Active&lt;/span&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;skinmanager_skin3&quot; class=&quot;skinmanager_iconcontainer&quot;&gt;
+					&lt;div id=&quot;skinmanager_skin3_icon&quot; class=&quot;skinmanager_icon&quot;&gt;&lt;/div&gt;
+					&lt;span id=&quot;skinmanager_skin3_activetext&quot; class=&quot;skinmanager_activetext&quot;&gt;Active&lt;/span&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;skinmanager_skin4&quot; class=&quot;skinmanager_iconcontainer&quot;&gt;
+					&lt;div id=&quot;skinmanager_skin4_icon&quot; class=&quot;skinmanager_icon&quot;&gt;&lt;/div&gt;
+					&lt;span id=&quot;skinmanager_skin4_activetext&quot; class=&quot;skinmanager_activetext&quot;&gt;Active&lt;/span&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;skinmanager_skin5&quot; class=&quot;skinmanager_iconcontainer&quot;&gt;
+					&lt;div id=&quot;skinmanager_skin5_icon&quot; class=&quot;skinmanager_icon&quot;&gt;&lt;/div&gt;
+					&lt;span id=&quot;skinmanager_skin5_activetext&quot; class=&quot;skinmanager_activetext&quot;&gt;Active&lt;/span&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;skinmanager_setactive&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Set Active&lt;/div&gt;
+			&lt;div id=&quot;skinmanager_edit&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Edit&lt;/div&gt;
+			&lt;div id=&quot;skinmanager_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+		&lt;/div&gt;
+
+		&lt;div id=&quot;skineditorcontainer&quot;&gt;
+			&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;skineditor_layerbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Layers&lt;/div&gt;
+				&lt;div id=&quot;skineditor_layerbox_scrollcontainer&quot;&gt;
+					&lt;table id=&quot;skineditor_layerbox_layertable&quot;&gt;
+						&lt;tr&gt;&lt;td&gt;&lt;span class=&quot;skineditor_layerbox_layername&quot;&gt;Rectangle 1&lt;/td&gt;&lt;/tr&gt;
+						&lt;tr&gt;&lt;td&gt;&lt;span class=&quot;skineditor_layerbox_layername&quot;&gt;Rectangle 2&lt;/td&gt;&lt;/tr&gt;
+						&lt;tr&gt;&lt;td&gt;&lt;span class=&quot;skineditor_layerbox_layername&quot;&gt;Rectangle 3&lt;/td&gt;&lt;/tr&gt;
+						&lt;tr&gt;&lt;td&gt;&lt;span class=&quot;skineditor_layerbox_layername&quot;&gt;Empty&lt;/td&gt;&lt;/tr&gt;
+						&lt;tr&gt;&lt;td&gt;&lt;span class=&quot;skineditor_layerbox_layername&quot;&gt;Face 1&lt;/td&gt;&lt;/tr&gt;
+
+					&lt;/table&gt;
+				&lt;/div&gt;
+				&lt;span id=&quot;skineditor_layerbox_baselabel&quot;&gt;Base Color&lt;/span&gt;
+				&lt;div id=&quot;skineditor_layerbox_colorrect&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;skineditor_previewbox&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Preview&lt;/div&gt;
+				&lt;div id=&quot;skineditor_previewbox_skincontainer&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;skineditor_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+				&lt;div id=&quot;skineditor_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
+				&lt;div class=&quot;dropdown-container buttonShadow&quot; id=&quot;skineditor_previewbox_teamdropdown&quot;&gt;
+					&lt;img class=&quot;dropdown-arrow&quot; id = &quot;skineditor_previewbox_teamdropdown_arrow&quot; src=&quot;graphics/dropdownarrow_light.png&quot;&gt;
+					&lt;div class=&quot;dropdown-title dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_title&quot;&gt;FREE FOR ALL&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option1&quot;&gt;FREE FOR ALL&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option2&quot;&gt;RED TEAM&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option3&quot;&gt;BLUE TEAM&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option4&quot;&gt;GREEN TEAM&lt;/div&gt;
+					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option5&quot;&gt;YELLOW TEAM&lt;/div&gt;
+				&lt;/div&gt;
+				
+
+			&lt;/div&gt;
+			
+			&lt;div id=&quot;skineditor_propertiesbox&quot; class=&quot;windowShadow&quot;&gt;
+				
+
+				&lt;table id=&quot;skineditor_propertiesbox_table&quot;&gt;	
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Shape&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;&lt;span id=&quot;skineditor_propertiesbox_table_shape&quot; class=&quot;skineditor_propertiesbox_table_righttext&quot;&gt;Rectangle 1&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;X&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_x_down&quot;&gt;-&lt;/div&gt;
+						&lt;input id=&quot;skineditor_propertiesbox_table_x&quot; type=&quot;text&quot; class=&quot;skineditor_field fieldShadow&quot; value=&quot;0.23&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_x_up&quot;&gt;+&lt;/div&gt;
+					&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Y&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_y_down&quot;&gt;-&lt;/div&gt;
+						&lt;input id=&quot;skineditor_propertiesbox_table_y&quot; type=&quot;text&quot; class=&quot;skineditor_field fieldShadow&quot; value=&quot;3.22&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_y_up&quot;&gt;+&lt;/div&gt;
+					&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Angle&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_angle_down&quot;&gt;-&lt;/div&gt;
+						&lt;input id=&quot;skineditor_propertiesbox_table_angle&quot;  type=&quot;text&quot; class=&quot;skineditor_field fieldShadow&quot; value=&quot;90&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_angle_up&quot;&gt;+&lt;/div&gt;
+					&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Scale&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_scale_down&quot;&gt;-&lt;/div&gt;
+						&lt;input id=&quot;skineditor_propertiesbox_table_scale&quot; type=&quot;text&quot; class=&quot;skineditor_field fieldShadow&quot; value=&quot;0.256&quot;&gt;
+						&lt;div class=&quot;skineditor_field_button fieldShadow&quot; id=&quot;skineditor_scale_up&quot;&gt;+&lt;/div&gt;
+					&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Flip L/R&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell &quot;&gt;&lt;span id=&quot;skineditor_propertiesbox_table_flipx&quot; class=&quot;skineditor_propertiesbox_table_righttext&quot;&gt;True&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Flip U/D&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell &quot;&gt;&lt;span id=&quot;skineditor_propertiesbox_table_flipy&quot; class=&quot;skineditor_propertiesbox_table_righttext&quot;&gt;False&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+					&lt;tr&gt;&lt;td class=&quot;skineditor_propertiesbox_table_leftcell&quot;&gt;Color&lt;/td&gt;&lt;td class=&quot;skineditor_propertiesbox_table_rightcell&quot;&gt;&lt;div id=&quot;skineditor_propertiesbox_colorrect&quot;&gt;&lt;/div&gt;&lt;/td&gt;&lt;/tr&gt;
+				&lt;/table&gt;
+				&lt;div class=&quot;brownButton brownButton_classic buttonShadow skineditor_propertiesbox_layerbutton&quot; id=&quot;skineditor_propertiesbox_upbutton&quot;&gt;Move Layer Up&lt;/div&gt;
+				&lt;div class=&quot;brownButton brownButton_classic buttonShadow skineditor_propertiesbox_layerbutton&quot; id=&quot;skineditor_propertiesbox_downbutton&quot;&gt;Move Layer Down&lt;/div&gt;
+				&lt;div class=&quot;brownButton brownButton_classic buttonShadow skineditor_propertiesbox_layerbutton&quot; id=&quot;skineditor_propertiesbox_deletebutton&quot;&gt;Delete Layer&lt;/div&gt;
+				&lt;div id=&quot;skineditor_propertiesbox_blocker&quot;&gt;No Layer Selected&lt;/div&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Layer Properties&lt;/div&gt;
+			&lt;/div&gt;
+
+
+			&lt;div id=&quot;skineditor_colorpicker&quot;&gt;
+
+				&lt;span id=&quot;skineditor_colorpicker_currentlabel&quot;&gt;New&lt;/span&gt;
+				&lt;span id=&quot;skineditor_colorpicker_newlabel&quot;&gt;Old&lt;/span&gt;
+				&lt;br&gt;
+				&lt;div id=&quot;skineditor_colorpicker_lefttile&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;skineditor_colorpicker_righttile&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;skineditor_colorpicker_canvas_container&quot;&gt;
+					&lt;canvas id=&quot;skineditor_colorpicker_canvas&quot; width=&quot;169&quot; height=&quot;293&quot;&gt;&lt;/canvas&gt;
+					&lt;canvas id=&quot;skineditor_colorpicker_canvas_crosshair&quot; width=&quot;169&quot; height=&quot;293&quot;&gt;&lt;/canvas&gt;
+				&lt;/div&gt;
+				&lt;span id=&quot;skineditor_colorpicker_saturationlabel&quot;&gt;Saturation&lt;/span&gt;
+				&lt;input type=&quot;range&quot; class=&quot;compactSlider compactSlider_classic&quot; min=&quot;0&quot; max=&quot;1&quot; value=&quot;0.5&quot; step=&quot;0.01&quot; class=&quot;slider&quot; id=&quot;skineditor_colorpicker_brightness_slider&quot;&gt;
+
+
+
+				&lt;div id=&quot;skineditor_colorpicker_existingcontainer&quot;&gt;&lt;/div&gt;
+
+				
+				&lt;div id=&quot;skineditor_colorpicker_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+				&lt;div id=&quot;skineditor_colorpicker_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
+				&lt;image src=&quot;graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;skineditor_colorpicker_crosshaircache&quot;&gt;
+
+			&lt;/div&gt;
+
+
+		&lt;/div&gt;
+
+		
+		&lt;div id=&quot;quickPlayWindow&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div id=&quot;quickPlayWindowtopbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Quick Play Mode Selection&lt;/div&gt;
+			&lt;div id=&quot;quickPlayWindow_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+			&lt;div id=&quot;quickPlayWindowModeContainer&quot;&gt;
+				&lt;div id=&quot;quickPlayWindow_ClassicButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
+					&lt;img src=&quot;graphics/thumb_classic_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Classic&lt;/span&gt;
+					&lt;span id=&quot;quickPlayWindow_ClassicPlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
+					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;The original Quick Play. A selection of some of the best classic maps combined with new ones too.&lt;/span&gt;
+
+				&lt;/div&gt;
+				&lt;div id=&quot;quickPlayWindow_ArrowsButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
+					&lt;img src=&quot;graphics/thumb_arrows_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Arrows&lt;/span&gt;
+					&lt;span id=&quot;quickPlayWindow_ArrowsPlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
+					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;Use the special key to charge up and fire arrows at your opponents. You can&#x27;t aim and move at the same time! A static map rotation of simple, balanced maps.&lt;/span&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;quickPlayWindow_GrappleButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
+					&lt;img src=&quot;graphics/thumb_grapple_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Grapple&lt;/span&gt;
+					&lt;span id=&quot;quickPlayWindow_GrapplePlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
+					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;Use the special key to swing around the map, but if an enemy touches you while you&#x27;re on your grapple you&#x27;ll be knocked off. Static map rotation.&lt;/span&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;newPlayerGuideContainer&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Tutorial&lt;/div&gt;
+			&lt;div id=&quot;newPlayerGuide_text&quot;&gt;Click here to get into a multiplayer game!&lt;/div&gt;
+			&lt;div id=&quot;newPlayerGuide_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+		&lt;/div&gt;
+
+
+		
+		&lt;div id=&quot;newswindow&quot; class=&quot;windowShadow&quot;&gt;
+
+
+			&lt;div id=&quot;newswindow_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;News&lt;/div&gt;
+			&lt;div id=&quot;newswindow_white&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;span id=&quot;newswindow_title&quot;&gt;&lt;/span&gt;
+				&lt;span id=&quot;newswindow_content&quot;&gt;&lt;/span&gt;
+			&lt;/div&gt;
+
+			&lt;div id=&quot;newswindow_back&quot; class=&quot;brownButton brownButton_classic buttonShadow newswindow_button&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;newswindow_forward&quot; class=&quot;brownButton brownButton_classic buttonShadow newswindow_button&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;news_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;friendsContainer&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div id=&quot;friends_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Friend List&lt;/div&gt;
+			&lt;div id=&quot;friends_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;friends_scrollcontainer&quot;&gt;
+				&lt;div id=&quot;friends_title_requests&quot; class=&quot;friends_titles&quot;&gt;Incoming Friend Requests&lt;/div&gt;
+				&lt;table id=&quot;friends_requests_table&quot; class=&quot;friends_table&quot;&gt;
+					&lt;tr&gt;
+						&lt;td class=&quot;friends_cell_name&quot;&gt;&lt;/td&gt;
+						&lt;td&gt; &lt;div class=&quot;friends_request_button brownButton brownButton_classic buttonShadow&quot;&gt;DELETE&lt;/div&gt; &lt;/td&gt;
+						&lt;td&gt; &lt;div class = &quot;friends_request_button brownButton brownButton_classic buttonShadow&quot;&gt;ACCEPT&lt;/div&gt; &lt;/td&gt;
+						
+					&lt;/tr&gt;
+
+				&lt;/table&gt;
+				&lt;div id=&quot;friends_title_online&quot; class=&quot;friends_titles&quot;&gt;Online Friends&lt;/div&gt;
+				&lt;table id=&quot;friends_online_table&quot; class=&quot;friends_table&quot;&gt;
+					&lt;tr&gt;
+						&lt;td class=&quot;friends_cell_name&quot;&gt;&lt;/td&gt;
+						&lt;td&gt; &lt;div class=&quot;friends_request_button brownButton brownButton_classic buttonShadow&quot;&gt;REMOVE&lt;/div&gt; &lt;/td&gt;
+						&lt;td&gt; &lt;div class = &quot;friends_request_button brownButton brownButton_classic buttonShadow&quot;&gt;JOIN&lt;/div&gt; &lt;/td&gt;
+					&lt;/tr&gt;
+
+				&lt;/table&gt;
+				&lt;div id=&quot;friends_title_offline&quot; class=&quot;friends_titles&quot;&gt;Offline Friends&lt;/div&gt;
+				&lt;table id=&quot;friends_offline_table&quot; class=&quot;friends_table&quot;&gt;
+					&lt;tr&gt;
+						&lt;td class=&quot;friends_cell_name&quot;&gt;&lt;/td&gt;
+						&lt;td&gt; &lt;div class=&quot;friends_request_button brownButton brownButton_classic buttonShadow&quot;&gt;REMOVE&lt;/div&gt; &lt;/td&gt;
+						&lt;td class=&quot;friends_empty_cell&quot;&gt;&lt;/td&gt;
+					&lt;/tr&gt;
+				&lt;/table&gt;
+				&lt;div id=&quot;friends_title_legacy&quot; class=&quot;friends_titles&quot;&gt;Friends From Flash Version +&lt;/div&gt;
+				&lt;table id=&quot;friends_legacy_table&quot; class=&quot;friends_table&quot;&gt;
+					
+				&lt;/table&gt;
+			&lt;/div&gt;
+
+			&lt;div class=&quot;friendsBottomButton brownButton brownButton_classic buttonShadow&quot; id=&quot;friends_refresh_button&quot;&gt;
+				&lt;span&gt;Refresh&lt;/span&gt;
+				&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div class=&quot;friendsBottomButton brownButton brownButton_classic buttonShadow&quot; id=&quot;friends_add_button&quot;&gt;Add by Name&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;friendsSendWindowContainer&quot;&gt;
+			&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+			&lt;div id = &quot;friendsSendWindow&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Send Friend Request&lt;/div&gt;
+				&lt;div id=&quot;friendsSendClose&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+				&lt;span id=&quot;friendsSendWindow_label&quot;&gt;Who do you want to add as a friend?&lt;/span&gt;
+				&lt;span id=&quot;friendsSendWindow_responselabel&quot;&gt;&lt;/span&gt;
+
+
+				&lt;input type=&quot;text&quot; id=&quot;friendsSendWindow_name&quot; class=&quot;whiteInputField windowShadow&quot; spellcheck=&quot;false&quot;&gt;
+				&lt;div id=&quot;friendsSendWindow_send&quot; class=&quot;friendsBottomButton friendsSendWindow_send brownButton brownButton_classic buttonShadow&quot;&gt;
+					&lt;span&gt;Send&lt;/span&gt;
+					&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+	
+
+		
+
+		&lt;div id=&quot;roomListContainer&quot;&gt;
+			&lt;div id=&quot;roomlistflexpadding&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;roomlist&quot; class=&quot;roomlist_classic&quot;&gt;
+
+				&lt;div id=&quot;roomlisttopbar&quot; class=&quot;classicTopBar&quot;&gt;&lt;/div&gt;
+				
+
+				
+
+				&lt;div id=&quot;roomlist_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+				&lt;label class=&quot;control control-checkbox&quot;&gt;
+					&lt;div id=&quot;roomlisthidepasswordedcheckboxlabel&quot;&gt;Hide Passworded&lt;/div&gt;
+					&lt;input type=&quot;checkbox&quot; id=&quot;roomlisthidepasswordedcheckbox&quot;/&gt;
+					&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+				&lt;/label&gt;
+
+
+
+				&lt;div id=&quot;roomlisttableheadercontainer&quot;&gt;
+					&lt;div id=&quot;roomlisttableheader_roomname&quot;&gt;ROOM NAME&lt;/div&gt;
+					&lt;div id=&quot;roomlisttableheader_players&quot;&gt;PLAYERS&lt;/div&gt;
+					&lt;div id=&quot;roomlisttableheader_mode&quot;&gt;MODE&lt;/div&gt;
+					
+					&lt;div id=&quot;roomlisttableheader_password&quot;&gt;PASSWORD&lt;/div&gt;
+					&lt;div id=&quot;roomlisttableheader_levelrequired&quot;&gt;PLAYER LEVEL&lt;/div&gt;
+					&lt;div id=&quot;roomlisttableheader_distance&quot;&gt;DISTANCE&lt;/div&gt;
+				&lt;/div&gt;
+
+				&lt;div id=&quot;roomliststatustext&quot;&gt;&lt;/div&gt;
+
+				&lt;div id=&quot;roomlistscrollbox&quot; class=&quot;ROOMLIST&quot;&gt;
+					&lt;table  id=&quot;roomlisttable&quot;&gt;
+						&lt;!--&lt;col width=56&gt;
+						&lt;col width=10&gt;
+						&lt;col width=10&gt;
+						&lt;col width=10&gt;
+						&lt;col width=9&gt;
+						&lt;col width=3&gt;
+						&lt;tr&gt;
+						&lt;/tr&gt;--&gt;
+					&lt;/table&gt;
+				&lt;/div&gt;
+
+				&lt;div id=&quot;friendsToolTip&quot;&gt;
+					&lt;span id=&quot;friendsToolTip_title&quot;&gt;Friends in this room:&lt;/span&gt;
+					&lt;span id=&quot;friendsToolTip_list&quot;&gt;&lt;/span&gt;
+				&lt;/div&gt;
+
+				&lt;div class=&quot;roomlistbottombutton brownButton brownButton_classic buttonShadow&quot; id=&quot;roomlistjoinbutton&quot;&gt;Join&lt;/div&gt;
+				&lt;div class=&quot;roomlistbottombutton brownButton brownButton_classic buttonShadow&quot; id=&quot;roomlistrefreshbutton&quot;&gt;
+					&lt;span&gt;Refresh&lt;/span&gt;
+					&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;roomlistfilterbutton&quot; class=&quot;roomlistbottombutton_dynamic roomlistbottombutton brownButton brownButton_classic buttonShadow&quot;&gt;Filter Modes&lt;/div&gt;
+				&lt;div class=&quot;roomlistbottombutton brownButton brownButton_classic buttonShadow&quot; id=&quot;roomlistcreatebutton&quot;&gt;Create&lt;/div&gt;
+				&lt;div id=&quot;roomlistfilterwindow&quot; class=&quot;windowShadow&quot;&gt;
+					&lt;div id=&quot;roomlistfilterwindow_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;roomlistfilterwindow_title&quot;&gt;Show these modes&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_b&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_classic&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_classic&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;Classic&lt;/label&gt;&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_a&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_arrows&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_arrows&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;Arrows&lt;/label&gt;&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_b&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_deatharrows&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_deatharrows&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;Death Arrows&lt;/label&gt;&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_a&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_grapple&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_grapple&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;Grapple&lt;/label&gt;&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_b&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_football&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_football&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;Football&lt;/label&gt;&lt;/div&gt;
+					&lt;div class=&quot;roomlistfilterwindow_a&quot;&gt;&lt;input type=&quot;checkbox&quot; class=&quot;roomlistfilterwindowcheckbox&quot; id=&quot;roomlistfilterwindow_check_vtol&quot;/&gt;&lt;label for=&quot;roomlistfilterwindow_check_vtol&quot; class=&quot;roomlistfilterwindowlabel&quot;&gt;VTOL&lt;/label&gt;&lt;/div&gt;
+
+
+
+				&lt;/div&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;roomlistflexpadding&quot;&gt;&lt;/div&gt;
+
+			
+
+
+			
+			&lt;div id=&quot;roomlistcreatewindowcontainer&quot;&gt;
+				&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;roomlistcreatewindow&quot; class=&quot;windowShadow&quot;&gt;
+
+					&lt;form&gt;
+
+					
+					&lt;div class=&quot;windowTopBar windowTopBar_classic&quot;&gt;&lt;p id=&quot;roomlistcreatewindowtoptext&quot;&gt;Create Game&lt;/p&gt;&lt;/div&gt;
+
+					&lt;div id=&quot;roomlist_create_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+
+					&lt;div id=&quot;roomlistcreatewindowlabel1&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;Game name&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;roomlistcreatewindowgamename&quot; class=&quot;roomlistcreatewindowinput fieldShadow&quot; spellcheck=&quot;false&quot; maxlength=&quot;40&quot;&gt;
+
+					&lt;div id=&quot;roomlistcreatewindowlabel2&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;Password (optional)&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;roomlistcreatewindowpassword&quot; class=&quot;roomlistcreatewindowinput fieldShadow&quot; spellcheck=&quot;false&quot;&gt;
+
+					&lt;div id=&quot;roomlistcreatewindowlabel3&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;Max players&lt;/div&gt;
+					&lt;input type=&quot;text&quot; min=&quot;1&quot; max=&quot;8&quot; id=&quot;roomlistcreatewindowmaxplayers&quot; class=&quot;roomlistcreatewindowinput fieldShadow&quot;&gt;
+
+					&lt;div id=&quot;roomlistcreatewindowlabel4&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;Min level&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;roomlistcreatewindowminlevel&quot; class=&quot;roomlistcreatewindowinput fieldShadow&quot; value=&quot;0&quot; maxlength=&quot;3&quot;&gt;
+					&lt;div id=&quot;roomlistcreatewindowlabel5&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;Max level&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;roomlistcreatewindowmaxlevel&quot; class=&quot;roomlistcreatewindowinput fieldShadow&quot; value = &quot;999&quot; maxlength=&quot;3&quot;&gt;
+
+					&lt;label id=&quot;roomlistcreatewindowunlisted&quot; class=&quot;control control-checkbox&quot;&gt;
+						
+						&lt;div id=&quot;roomlistcreatewindowunlistedlabel&quot; class=&quot;roomlistcreatewindowlabel&quot;&gt;
+						Unlisted room
+						&lt;/div&gt;
+
+						&lt;input type=&quot;checkbox&quot; id=&quot;roomlistcreatewindowunlistedcheckbox&quot; /&gt;
+						&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+					&lt;/label&gt;
+		
+					&lt;div id=&quot;roomlistcreatecreatebutton&quot; class=&quot;roomlistcreatebottombutton brownButton brownButton_classic buttonShadow&quot;&gt;Create&lt;/div&gt;
+
+					&lt;/form&gt;
+								
+				&lt;/div&gt;
+			&lt;/div&gt; 
+
+			&lt;div id=&quot;roomlistjoinpasswordwindowcontainer&quot;&gt;
+				&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;roomlistjoinpasswordwindow&quot; class=&quot;windowShadow&quot;&gt;
+					&lt;div id=&quot;roomlistjoinpasswordtop&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Password Required&lt;/div&gt;
+					&lt;div id=&quot;roomlistjoinpasswordwindowclose&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;roomlistjoinpasswordwindowlabel&quot;&gt;Password&lt;/div&gt;
+					&lt;input type=&quot;text&quot; id=&quot;roomlistjoinpasswordtext&quot; class=&quot;whiteInputField windowShadow&quot; spellcheck=&quot;false&quot; autocomplete=&quot;one-time-code&quot;&gt;
+					&lt;div id=&quot;roomlistpassjoinbutton&quot; class=&quot;roomlistpassbottombutton brownButton brownButton_classic buttonShadow&quot;&gt;Join&lt;/div&gt;
+				&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;	&lt;!-- end roomListContainer --&gt;
+
+		&lt;div id=&quot;sm_connectingContainer&quot;&gt;
+			&lt;div id=&quot;behindblocker&quot;&gt;&lt;/div&gt;
+			&lt;div id=&quot;sm_connectingWindow&quot; class=&quot;windowShadow&quot;&gt;
+				&lt;div id=&quot;sm_connectingWindow_topbar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Creating Game&lt;/div&gt;
+				&lt;div id=&quot;sm_connectingWindow_text&quot; class=&quot;windowShadow&quot;&gt;
+					Connecting to server...&lt;br&gt;test
+				&lt;/div&gt;
+				&lt;div class=&quot;brownButton brownButton_classic buttonShadow&quot; id=&quot;sm_connectingWindowCancelButton&quot;&gt;Cancel&lt;/div&gt;
+			&lt;/div&gt;
+		&lt;/div&gt;
+
+		&lt;div id=&quot;sm_gameChoiceWindow&quot;&gt;
+
+			&lt;div id=&quot;sm_gameChoiceSimple&quot; class=&quot;gameChoiceButtons buttonShadow&quot;&gt;
+				&lt;span class=&quot;sm_gameChoiceT1&quot;&gt;Simple&lt;/span&gt;
+				&lt;span id =&quot;sm_gameChoiceQuickSimpleCount&quot; class=&quot;sm_gameChoiceT2&quot;&gt;? online&lt;/span&gt;
+			&lt;/div&gt;
+
+			&lt;div id=&quot;sm_gameChoiceClassic&quot; class=&quot;gameChoiceButtons buttonShadow&quot;&gt;
+				&lt;span class=&quot;sm_gameChoiceT1&quot;&gt;Classic&lt;/span&gt;
+				&lt;span id =&quot;sm_gameChoiceQuickClassicCount&quot; class=&quot;sm_gameChoiceT2&quot;&gt;? online&lt;/span&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;sm_gameChoiceArrows&quot; class=&quot;gameChoiceButtons buttonShadow&quot;&gt;
+				&lt;span class=&quot;sm_gameChoiceT1&quot;&gt;Arrows&lt;/span&gt;
+				&lt;span id =&quot;sm_gameChoiceQuickArrowsCount&quot; class=&quot;sm_gameChoiceT2&quot;&gt;? online&lt;/span&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;sm_gameChoiceGrapple&quot; class=&quot;gameChoiceButtons buttonShadow&quot;&gt;
+				&lt;span class=&quot;sm_gameChoiceT1&quot;&gt;Grapple&lt;/span&gt;
+				&lt;span id =&quot;sm_gameChoiceQuickGrappleCount&quot; class=&quot;sm_gameChoiceT2&quot;&gt;Coming Soon™&lt;/span&gt;
+			&lt;/div&gt;
+			&lt;div id=&quot;sm_gameChoiceCustom&quot; class=&quot;gameChoiceButtons buttonShadow&quot;&gt;
+				&lt;span class=&quot;sm_gameChoiceT1&quot;&gt;Custom Game&lt;/span&gt;
+				&lt;span id =&quot;sm_gameChoiceCustomCount&quot; class=&quot;sm_gameChoiceT2&quot;&gt;? online&lt;/span&gt;
+			&lt;/div&gt;
+
+
+		&lt;/div&gt;
+
+
+
+
+
+
+	&lt;/div&gt; &lt;!-- end mainmenuelements --&gt;
+
+
+	&lt;div id=&quot;prettymenu&quot;&gt;
+
+		&lt;div id=&quot;pretty_top&quot;&gt;
+
+			&lt;div id=&quot;pretty_top_bar&quot; class=&quot;niceborderbottom&quot;&gt;
+
+				&lt;div id=&quot;pretty_top_small_preview&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_name&quot; class=&quot;niceborderright&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_level&quot; class=&quot;niceborderright&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_playercount&quot; class=&quot;niceborderright&quot;&gt;? online&lt;/div&gt;
+
+				&lt;div id=&quot;pretty_top_help&quot; class=&quot;pretty_top_button niceborderleft&quot;&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_replay&quot; class=&quot;pretty_top_button niceborderleft&quot;&gt;
+					&lt;div id=&quot;pretty_top_replay_text&quot; class=&quot;pretty_top_button niceborderleft niceborderbottom&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;pretty_top_replay_fav&quot; class=&quot;pretty_top_button niceborderleft niceborderbottom&quot;&gt;
+						&lt;div id=&quot;pretty_top_replay_fav_tooltip&quot;&gt;Add this map to your favourites list&lt;/div&gt;
+					&lt;/div&gt;
+					&lt;div id=&quot;pretty_top_replay_back&quot; class=&quot;pretty_top_button  niceborderbottom niceborderleft&quot;&gt;&lt;/div&gt;
+					&lt;div id=&quot;pretty_top_replay_next&quot; class=&quot;pretty_top_button niceborderleft niceborderbottom&quot;&gt;&lt;/div&gt;
+					
+					&lt;div id=&quot;pretty_top_replay_report&quot; class=&quot;pretty_top_button niceborderleft niceborderright niceborderbottom&quot; &gt;
+						&lt;div id=&quot;pretty_top_replay_report_tooltip&quot;&gt;Report this replay if it is inappropriate&lt;/div&gt;
+					&lt;/div&gt;
+
+				&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_volume&quot; class=&quot;pretty_top_button niceborderleft&quot;&gt;
+					&lt;div id=&quot;pretty_top_volume_music&quot; class=&quot;pretty_top_button niceborderbottom niceborderleft niceborderright&quot;&gt;&lt;/div&gt;
+				&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_settings&quot; class=&quot;pretty_top_button niceborderleft&quot;&gt;&lt;/div&gt;
+				&lt;div id=&quot;pretty_top_exit&quot; class=&quot;pretty_top_button niceborderleft&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+
+		&lt;/div&gt;
+
+		&lt;div id=&quot;pretty_bottom&quot;&gt;
+			&lt;div id=&quot;pretty_bottom_bar&quot; class=&quot;nicebordertop&quot;&gt;
+				&lt;!--&lt;div class=&quot;pretty_lighttopline&quot;&gt;&lt;/div&gt;--&gt;
+			&lt;/div&gt;
+
+
+			&lt;div id=&quot;pretty_bottom_container&quot;&gt;
+				&lt;div id=&quot;pretty_newsbutton&quot; class=&quot;pretty_bottom_button pretty_bottom_button_0 nicebordertop niceborderleft&quot;&gt;NEWS&lt;/div&gt;
+				&lt;div id=&quot;pretty_friendsbutton&quot; class=&quot;pretty_bottom_button pretty_bottom_button_1 nicebordertop niceborderleft&quot;&gt;FRIENDS&lt;/div&gt;
+				&lt;div id=&quot;pretty_playbutton&quot; class=&quot;pretty_bottom_button pretty_bottom_button_0 nicebordertop niceborderleft&quot;&gt;PLAY&lt;/div&gt;
+				&lt;div id=&quot;pretty_skinsbutton&quot; class=&quot;pretty_bottom_button pretty_bottom_button_1 nicebordertop niceborderleft&quot;&gt;SKINS&lt;/div&gt;
+				&lt;div id=&quot;pretty_tutorialbutton&quot; class=&quot;pretty_bottom_button pretty_bottom_button_0 nicebordertop niceborderleft niceborderright&quot;&gt;TUTORIAL&lt;/div&gt;
+
+			&lt;/div&gt;
+
+		&lt;/div&gt;
+
+
+		&lt;div id=&quot;settingsContainer&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div id=&quot;settings_topBar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Settings&lt;/div&gt;
+			&lt;div id=&quot;settings_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+			&lt;span id = &quot;settings_heading_controls&quot; class=&quot;settingsHeading&quot;&gt;Change Controls&lt;/span&gt;
+			
+			&lt;table id=&quot;redefineControls_table&quot;&gt;
+				&lt;tr&gt;
+				    &lt;th&gt;Action&lt;/th&gt;
+				    &lt;th&gt;Key 1&lt;/th&gt;
+				    &lt;th&gt;Key 2&lt;/th&gt;
+				    &lt;th&gt;Key 3&lt;/th&gt;
+				&lt;/tr&gt;
+			&lt;/table&gt;
+
+			&lt;span id = &quot;settings_heading_general&quot; class=&quot;settingsHeading&quot;&gt;General Options&lt;/span&gt;
+
+			&lt;label class=&quot;control control-checkbox settings_profanity_container&quot;&gt;
+				&lt;div id=&quot;settings_filterprofanity_label&quot;&gt;Filter cursing&lt;/div&gt;
+				&lt;input type=&quot;checkbox&quot; id=&quot;settings_filterprofanity_checkbox&quot;/&gt;
+				&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+			&lt;/label&gt;
+
+			&lt;span id = &quot;settings_heading_performance&quot; class=&quot;settingsHeading&quot;&gt;Performance Options&lt;/span&gt;
+
+
+			&lt;div id=&quot;settings_graphicsquality_container&quot;&gt;
+				&lt;span id=&quot;settings_graphicsquality_label&quot;&gt;Graphics&lt;/span&gt;
+				&lt;select id=&quot;settings_graphicsquality&quot;&gt;
+					&lt;option value=&quot;1&quot;&gt;Low&lt;/option&gt;
+					&lt;option value=&quot;2&quot;&gt;Medium&lt;/option&gt;
+					&lt;option value=&quot;3&quot;&gt;High&lt;/option&gt;
+				&lt;/select&gt;
+			&lt;/div&gt;
+
+			&lt;label class=&quot;control control-checkbox settings_fps_container&quot;&gt;
+				&lt;div id=&quot;settings_fps_label&quot;&gt;Show FPS&lt;/div&gt;
+				&lt;input type=&quot;checkbox&quot; id=&quot;settings_fps_checkbox&quot;/&gt;
+				&lt;div class=&quot;control_indicator&quot;&gt;&lt;/div&gt;
+			&lt;/label&gt;
+
+			&lt;span id = &quot;settings_heading_account&quot; class=&quot;settingsHeading&quot;&gt;Account Options&lt;/span&gt;
+				&lt;div id=&quot;settings_change_password_label&quot;&gt;Change Password&lt;/div&gt;
+			
+			&lt;div id=&quot;settings_cancelButton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+			&lt;div id=&quot;settings_saveButton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
+		&lt;/div&gt;
+
+		&lt;div id=&quot;passwordChangeContainer&quot; class=&quot;windowShadow&quot;&gt;
+			&lt;div id=&quot;passwordChange_topBar&quot; class=&quot;windowTopBar windowTopBar_classic&quot;&gt;Change Password&lt;/div&gt;
+			&lt;div id=&quot;passwordChange_close&quot; class=&quot;windowCloseButton brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+
+			&lt;span id=&quot;passwordChange_statuslabel&quot;&gt;&lt;/span&gt;
+
+			&lt;span id=&quot;passwordChange_oldpasslabel&quot; class=&quot;passwordChange_fieldlabel&quot;&gt;Old password&lt;/span&gt;
+			&lt;input type=&quot;password&quot; id=&quot;passwordChange_oldpass&quot; class=&quot;passwordChange_field fieldShadow&quot; spellcheck=&quot;false&quot; required=&quot;&quot; autocomplete=&quot;current-password&quot;&gt;
+			&lt;span id=&quot;passwordChange_newpass1label&quot; class=&quot;passwordChange_fieldlabel&quot;&gt;New password&lt;/span&gt;
+			&lt;input type=&quot;password&quot; id=&quot;passwordChange_newpass1&quot; class=&quot;passwordChange_field fieldShadow&quot; spellcheck=&quot;false&quot; required=&quot;&quot; autocomplete=&quot;new-password&quot;&gt;
+			&lt;span id=&quot;passwordChange_newpass2label&quot; class=&quot;passwordChange_fieldlabel&quot;&gt;Confirm new password&lt;/span&gt;
+			&lt;input type=&quot;password&quot; id=&quot;passwordChange_newpass2&quot; class=&quot;passwordChange_field fieldShadow&quot; spellcheck=&quot;false&quot; required=&quot;&quot; autocomplete=&quot;new-password&quot;&gt;
+
+			&lt;div id=&quot;passwordChange_cancelButton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
+			&lt;div id=&quot;passwordChange_saveButton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;
+				&lt;span&gt;Change&lt;/span&gt;
+					&lt;div class=&quot;loader&quot;&gt;&lt;/div&gt;
+			&lt;/div&gt;
+
+
+		&lt;/div&gt;
+
+	&lt;/div&gt;
+
+
+
+	&lt;div id=&quot;newbonkbackbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;&lt;/div&gt;
+	&lt;div id=&quot;newbonkmutebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow newbonkmutebutton_on&quot;&gt;&lt;/div&gt;
+	&lt;div id=&quot;newbonkmusicbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow newbonkmusicbutton_on&quot;&gt;&lt;/div&gt;
+
+
+	
+
+
+	
+
+
+
+	
+
+
+	&lt;div id=&quot;simpleMenuContainer&quot;&gt;
+
+		
+
+		&lt;div id=&quot;simpleMenuConainer_UIContainer&quot;&gt;
+
+
+			
+
+
+
+
+		&lt;/div&gt; &lt;!-- end ui container --&gt;
+
+
+	&lt;/div&gt; &lt;!-- end simplemenucontainer --&gt;
+
+
+
+	
+
+
+&lt;/div&gt;	&lt;!-- end bonkio container --&gt;
+
+&lt;div id=&quot;xpbarcontainer&quot;&gt;
+
+	&lt;div id=&quot;xpbar&quot;&gt;
+		&lt;div id=&quot;xpbarfill&quot;&gt;&lt;/div&gt;
+		&lt;div id=&quot;xpbarsegmentcontainer&quot;&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+			&lt;div class=&quot;xpbarsegment&quot;&gt;&lt;/div&gt;
+
+		&lt;/div&gt;
+		&lt;span id=&quot;xpbartext&quot;&gt;+100xp&lt;/span&gt;
+
+	&lt;/div&gt;
+	&lt;!--&lt;div id=&quot;xpbarblocker&quot;&gt;&lt;/div&gt;--&gt;
+&lt;/div&gt;
+
+&lt;div id=&quot;passwarn&quot;&gt;
+	
+&lt;/div&gt;
+
+&lt;script&gt;
+
+	let positionWarning = () =&gt; {
+		let passwarn = document.getElementById(&quot;passwarn&quot;);
+		let bonkiocontainer = document.getElementById(&quot;bonkiocontainer&quot;);
+		let pagecontainer = document.getElementById(&quot;pagecontainer&quot;);
+
+		let offset = ((pagecontainer.offsetHeight - bonkiocontainer.offsetHeight) / 4) - passwarn.offsetHeight/2; 
+		passwarn.style.bottom = offset+&quot;px&quot;;
+		passwarn.style.display = &quot;block&quot;;
+	}
+
+	window.addEventListener(&#x27;resize&#x27;, () =&gt; {
+		positionWarning();
+	});
+
+	let observer = new ResizeObserver(() =&gt; {
+		positionWarning();
+	});
+
+	observer.observe(bonkiocontainer);
+
+&lt;/script&gt;
+
+
+
+
+
+
+
+
+&lt;/div&gt;
+
+
+&lt;/body&gt;
+
+
+
+
+
+
+&lt;script&gt;
+	// Upstream sends a top-level visit here to bonk.io. The rip keeps the frame
+	// usable on its own, so that branch is gone; everything below is untouched.
+	window.mart = 45000;
+	
+	function handleResize(){
+
+	}
+&lt;/script&gt;
+&lt;script src=&quot;js/Tween.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;js/SafeTrig.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;js/timesync.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/jquery-3.3.1.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/moment.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/moment-timezone-with-data-10-year-range.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pako.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/howler.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/howler.spatial.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/colorpicker/color-picker.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/anime.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/jQuery-FontSpy.js&quot;&gt;&lt;/script&gt;
+
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pson/long.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pson/bytebuffer.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pson/PSON.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pson/base64js.min.js&quot;&gt;&lt;/script&gt;
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/pson/base64ArrayBuffer.js&quot;&gt;&lt;/script&gt;
+
+&lt;script type=&quot;text/javascript&quot; src=&quot;js/lz-string.min.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;js/pixi-legacy-540.min.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;js/pixi-filters-311.js&quot;&gt;&lt;/script&gt;
+&lt;script src=&quot;GameResources.js&quot;&gt;&lt;/script&gt;
+&lt;script data-main=&quot;js/alpha2s&quot; src=&quot;js/require.js&quot;&gt;&lt;/script&gt;
+
+
+
+
+
+&lt;/html&gt;"></iframe>
 
 
 <div id="adboxverticalleftCurse">
@@ -396,7 +2748,7 @@ window.BONK_WS_ORIGIN = "";
 
 
 
-<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script></body>
+</body>
 
 
 
