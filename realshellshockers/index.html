@@ -126,6 +126,21 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
   };
 
   const NativeWS = window.WebSocket;
+  const regions = new Map();
+  let regionReady = false;
+  function regionAttempts(routes) {
+    // The client allows three four-second windows. Stagger the independent
+    // Worker so a slow handshake doesn't queue every region behind it.
+    const worker = routes.find(route => route.index === relays.length - 1);
+    const gateways = routes.filter(route => route !== worker);
+    const first = worker.index === selected ? [worker] : [gateways.shift()];
+    const second = [gateways.shift()];
+    const third = [worker];
+    const attempts = [first, second, third];
+    gateways.forEach((route, index) => attempts[index % 3].push(route));
+    if (worker.index !== selected && regions.size % 2 === 0) return [first, third, second];
+    return attempts;
+  }
   class RelaySocket extends EventTarget {
     constructor(url, protocols) {
       super();
@@ -135,7 +150,16 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       this.readyState = 0;
       this.type = 'blob';
       const query = new URL(url).searchParams;
-      this.probe = query.get('path') === '/ptc' || /\/game\/$/.test(query.get('url') || '');
+      const upstream = query.get('url') || '';
+      this.optional = query.get('path') === '/ptc';
+      if (/\/game\/$/.test(upstream)) {
+        if (!regions.has(upstream)) {
+          regions.set(upstream, { batches: regionAttempts(this.urls), finished: false });
+        }
+        this.probe = regions.get(upstream);
+        this.urls = this.probe.batches.shift() || this.urls;
+        this.lastProbe = !this.probe.batches.length;
+      }
       this.connect();
     }
     get url() { return this.socket?.url || ''; }
@@ -154,9 +178,13 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
     connect() {
       const target = this.urls.shift();
       const finish = event => {
+        if (this.readyState === 0 && !this.optional && this.urls.length && (!this.probe || !regionReady)) return this.connect();
+        if (this.lastProbe && !regionReady) {
+          this.probe.finished = true;
+          if ([...regions.values()].every(region => region.finished)) failed();
+        }
         if (this.readyState === 0) {
-          if (this.urls.length && !this.probe) return this.connect();
-          if (!this.probe) failed();
+          if (!this.probe && !this.optional) failed();
           this.emit(new Event('error'));
         }
         this.readyState = 3;
@@ -180,11 +208,18 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       socket.onopen = () => {
         clearTimeout(timer);
         if (this.socket !== socket || this.readyState !== 0) return;
-        selected = target.index;
+        if (!this.probe) selected = target.index;
         this.readyState = 1;
         this.emit(new Event('open'));
       };
-      socket.onmessage = event => this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
+      socket.onmessage = event => {
+        if (this.socket !== socket || this.readyState !== 1) return;
+        if (this.probe && !regionReady) {
+          regionReady = true;
+          selected = target.index;
+        }
+        this.emit(new MessageEvent('message', {data: event.data, origin: event.origin}));
+      };
       socket.onerror = () => {
         if (this.socket === socket && this.readyState === 1) this.emit(new Event('error'));
       };
