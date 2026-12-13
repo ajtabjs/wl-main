@@ -317,7 +317,7 @@ a:hover {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #698d41 url('/asset/image/map/map-grass.png');
+    background: #698d41 url('./image/map/map-grass.png');
     z-index: -1;
 }
 
@@ -335,7 +335,7 @@ a:hover {
 .hud-intro .hud-intro-tree {
     display: block;
     position: absolute;
-    background: url('/asset/image/ui/entities/entities-tree.svg') no-repeat;
+    background: url('./image/ui/entities/entities-tree.svg') no-repeat;
     width: 192px;
     height: 192px;
     z-index: -1;
@@ -344,7 +344,7 @@ a:hover {
 .hud-intro .hud-intro-stone {
     display: block;
     position: absolute;
-    background: url('/asset/image/ui/entities/entities-stone.svg') no-repeat;
+    background: url('./image/ui/entities/entities-stone.svg') no-repeat;
     width: 144px;
     height: 144px;
     z-index: -1;
@@ -545,7 +545,7 @@ a:hover {
     display: block;
     height: 90px;
     opacity: 0.7;
-    background: rgba(0, 0, 0, 0.2) url('/asset/image/misc/changelog-9july-preview.png') no-repeat;
+    background: rgba(0, 0, 0, 0.2) url('./image/misc/changelog-9july-preview.png') no-repeat;
     background-size: cover;
     background-position: top center;
     border-radius: 4px 4px 0 0;
@@ -606,23 +606,23 @@ a:hover {
 }
 
 .hud-intro .hud-intro-guide .hud-intro-guide-hints li .hud-intro-guide-base {
-    background-image: url('/asset/image/ui/entities/entities-gold-stash.svg');
+    background-image: url('./image/ui/entities/entities-gold-stash.svg');
 }
 
 .hud-intro .hud-intro-guide .hud-intro-guide-hints li .hud-intro-guide-resources {
-    background-image: url('/asset/image/ui/entities/entities-tree.svg');
+    background-image: url('./image/ui/entities/entities-tree.svg');
 }
 
 .hud-intro .hud-intro-guide .hud-intro-guide-hints li .hud-intro-guide-towers {
-    background-image: url('/asset/image/ui/entities/entities-arrow-tower.svg');
+    background-image: url('./image/ui/entities/entities-arrow-tower.svg');
 }
 
 .hud-intro .hud-intro-guide .hud-intro-guide-hints li .hud-intro-guide-gold-mine {
-    background-image: url('/asset/image/ui/entities/entities-gold-mine.svg');
+    background-image: url('./image/ui/entities/entities-gold-mine.svg');
 }
 
 .hud-intro .hud-intro-guide .hud-intro-guide-hints li .hud-intro-guide-shop {
-    background-image: url('/asset/image/ui/icons/icons-shop.svg');
+    background-image: url('./image/ui/icons/icons-shop.svg');
 }
 
 .hud-intro .hud-intro-guide p {
@@ -717,7 +717,7 @@ a:hover {
 }
 
 .hud-intro .hud-intro-youtuber a {
-    background: url('/asset/image/misc/youtube-icon.png') no-repeat;
+    background: url('./image/misc/youtube-icon.png') no-repeat;
     background-position: left center;
     color: rgba(255, 255, 255, 0.7);
     text-decoration: none;
@@ -821,19 +821,19 @@ a:hover {
 }
 
 .hud-intro .hud-intro-social .btn-discord, .hud-respawn .hud-respawn-social .btn-discord {
-    background-image: url('/asset/image/misc/discord-icon.png');
+    background-image: url('./image/misc/discord-icon.png');
 }
 
 .hud-intro .hud-intro-social .btn-twitter, .hud-respawn .hud-respawn-social .btn-twitter {
-    background-image: url('/asset/image/misc/twitter-icon.png');
+    background-image: url('./image/misc/twitter-icon.png');
 }
 
 .hud-intro .hud-intro-social .btn-facebook, .hud-respawn .hud-respawn-social .btn-facebook {
-    background-image: url('/asset/image/misc/facebook-icon.png');
+    background-image: url('./image/misc/facebook-icon.png');
 }
 
 .hud-intro .hud-intro-social .btn-youtube, .hud-respawn .hud-respawn-social .btn-youtube {
-    background-image: url('/asset/image/misc/youtube-icon-btn.png');
+    background-image: url('./image/misc/youtube-icon-btn.png');
 }
 
 .hud-intro .hud-intro-corner-bottom-right {
@@ -1128,7 +1128,7 @@ main.privacy strong {
     position: relative;
     width: 100%;
     height: 16px;
-    background: url('/asset/image/ui/ui-time-bar.png') repeat-x;
+    background: url('./image/ui/ui-time-bar.png') repeat-x;
     border-radius: 3px;
     overflow: hidden;
 }
@@ -2335,15 +2335,15 @@ main.privacy strong {
 }
 
 .hud-menu-icons .hud-menu-icon[data-type=Shop]::before {
-    background-image: url('/asset/image/ui/icons/icons-shop.svg');
+    background-image: url('./image/ui/icons/icons-shop.svg');
 }
 
 .hud-menu-icons .hud-menu-icon[data-type=Party]::before {
-    background-image: url('/asset/image/ui/icons/icons-party.svg');
+    background-image: url('./image/ui/icons/icons-party.svg');
 }
 
 .hud-menu-icons .hud-menu-icon[data-type=Settings]::before {
-    background-image: url('/asset/image/ui/icons/icons-settings.svg');
+    background-image: url('./image/ui/icons/icons-settings.svg');
 }
 
 /**
@@ -2460,11 +2460,11 @@ main.privacy strong {
 }
 
 .hud-spell-icons .hud-spell-icon[data-type=HealTowersSpell]::before {
-    background-image: url('/asset/image/ui/inventory/inventory-heal-towers-spell.svg');
+    background-image: url('./image/ui/inventory/inventory-heal-towers-spell.svg');
 }
 
 .hud-spell-icons .hud-spell-icon[data-type=TimeoutItem]::before {
-    background-image: url('/asset/image/ui/inventory/inventory-timeout.svg');
+    background-image: url('./image/ui/inventory/inventory-timeout.svg');
 }
 
 /**
@@ -3483,23 +3483,23 @@ main.privacy strong {
 }
 
 .hud-menu-settings .hud-settings-grid .hud-settings-hints li .hud-settings-hints-base {
-    background-image: url('/asset/image/ui/entities/entities-gold-stash.svg');
+    background-image: url('./image/ui/entities/entities-gold-stash.svg');
 }
 
 .hud-menu-settings .hud-settings-grid .hud-settings-hints li .hud-settings-hints-resources {
-    background-image: url('/asset/image/ui/entities/entities-tree.svg');
+    background-image: url('./image/ui/entities/entities-tree.svg');
 }
 
 .hud-menu-settings .hud-settings-grid .hud-settings-hints li .hud-settings-hints-towers {
-    background-image: url('/asset/image/ui/entities/entities-arrow-tower.svg');
+    background-image: url('./image/ui/entities/entities-arrow-tower.svg');
 }
 
 .hud-menu-settings .hud-settings-grid .hud-settings-hints li .hud-settings-hints-gold-mine {
-    background-image: url('/asset/image/ui/entities/entities-gold-mine.svg');
+    background-image: url('./image/ui/entities/entities-gold-mine.svg');
 }
 
 .hud-menu-settings .hud-settings-grid .hud-settings-hints li .hud-settings-hints-shop {
-    background-image: url('/asset/image/ui/icons/icons-shop.svg');
+    background-image: url('./image/ui/icons/icons-shop.svg');
 }
 
 /**
@@ -3679,285 +3679,285 @@ main.privacy strong {
  */
 
 [data-item=Pickaxe][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t1.svg');
 }
 
 [data-item=Pickaxe][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t2.svg');
 }
 
 [data-item=Pickaxe][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t3.svg');
 }
 
 [data-item=Pickaxe][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t4.svg');
 }
 
 [data-item=Pickaxe][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t5.svg');
 }
 
 [data-item=Pickaxe][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t6.svg');
 }
 
 [data-item=Pickaxe][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pickaxe-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-pickaxe-t7.svg');
 }
 
 [data-item=Spear][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t1.svg');
 }
 
 [data-item=Spear][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t2.svg');
 }
 
 [data-item=Spear][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t3.svg');
 }
 
 [data-item=Spear][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t4.svg');
 }
 
 [data-item=Spear][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t5.svg');
 }
 
 [data-item=Spear][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t6.svg');
 }
 
 [data-item=Spear][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-spear-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-spear-t7.svg');
 }
 
 [data-item=Bow][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t1.svg');
 }
 
 [data-item=Bow][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t2.svg');
 }
 
 [data-item=Bow][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t3.svg');
 }
 
 [data-item=Bow][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t4.svg');
 }
 
 [data-item=Bow][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t5.svg');
 }
 
 [data-item=Bow][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t6.svg');
 }
 
 [data-item=Bow][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bow-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-bow-t7.svg');
 }
 
 [data-item=Bomb][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t1.svg');
 }
 
 [data-item=Bomb][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t2.svg');
 }
 
 [data-item=Bomb][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t3.svg');
 }
 
 [data-item=Bomb][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t4.svg');
 }
 
 [data-item=Bomb][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t5.svg');
 }
 
 [data-item=Bomb][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t6.svg');
 }
 
 [data-item=Bomb][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-bomb-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-bomb-t7.svg');
 }
 
 [data-item=ZombieShield][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t1.svg');
 }
 
 [data-item=ZombieShield][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t2.svg');
 }
 
 [data-item=ZombieShield][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t3.svg');
 }
 
 [data-item=ZombieShield][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t4.svg');
 }
 
 [data-item=ZombieShield][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t5.svg');
 }
 
 [data-item=ZombieShield][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t6.svg');
 }
 
 [data-item=ZombieShield][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t7.svg');
 }
 
 [data-item=ZombieShield][data-tier='8']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t8.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t8.svg');
 }
 
 [data-item=ZombieShield][data-tier='9']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t9.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t9.svg');
 }
 
 [data-item=ZombieShield][data-tier='10']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-shield-t10.svg');
+    background-image: url('./image/ui/inventory/inventory-shield-t10.svg');
 }
 
 [data-item=HatHorns]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-hat-horns.svg');
+    background-image: url('./image/ui/inventory/inventory-hat-horns.svg');
 }
 
 [data-item=PetCARL][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t1.svg');
 }
 
 [data-item=PetCARL][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t2.svg');
 }
 
 [data-item=PetCARL][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t3.svg');
 }
 
 [data-item=PetCARL][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t4.svg');
 }
 
 [data-item=PetCARL][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t5.svg');
 }
 
 [data-item=PetCARL][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t6.svg');
 }
 
 [data-item=PetCARL][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t7.svg');
 }
 
 [data-item=PetCARL][data-tier='8']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-carl-t8.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-carl-t8.svg');
 }
 
 [data-item=PetMiner][data-tier='1']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t1.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t1.svg');
 }
 
 [data-item=PetMiner][data-tier='2']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t2.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t2.svg');
 }
 
 [data-item=PetMiner][data-tier='3']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t3.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t3.svg');
 }
 
 [data-item=PetMiner][data-tier='4']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t4.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t4.svg');
 }
 
 [data-item=PetMiner][data-tier='5']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t5.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t5.svg');
 }
 
 [data-item=PetMiner][data-tier='6']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t6.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t6.svg');
 }
 
 [data-item=PetMiner][data-tier='7']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t7.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t7.svg');
 }
 
 [data-item=PetMiner][data-tier='8']::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-miner-t8.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-miner-t8.svg');
 }
 
 [data-item=HealthPotion]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-health-potion.svg');
+    background-image: url('./image/ui/inventory/inventory-health-potion.svg');
 }
 
 [data-item=PetHealthPotion]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-pet-health-potion.svg');
+    background-image: url('./image/ui/inventory/inventory-pet-health-potion.svg');
 }
 
 [data-item=PetWhistle]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-whistle.svg');
+    background-image: url('./image/ui/inventory/inventory-whistle.svg');
 }
 
 [data-item=Pause]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-timeout.svg');
+    background-image: url('./image/ui/inventory/inventory-timeout.svg');
 }
 
 [data-item=Invulnerable]::after {
-    background-image: url('/asset/image/ui/inventory/inventory-invulnerable.svg');
+    background-image: url('./image/ui/inventory/inventory-invulnerable.svg');
 }
 
 [data-building=Wall]::after {
-    background-image: url('/asset/image/ui/entities/entities-wall.svg');
+    background-image: url('./image/ui/entities/entities-wall.svg');
 }
 
 [data-building=Door]::after {
-    background-image: url('/asset/image/ui/entities/entities-door.svg');
+    background-image: url('./image/ui/entities/entities-door.svg');
 }
 
 [data-building=SlowTrap]::after {
-    background-image: url('/asset/image/ui/entities/entities-slow-trap.svg');
+    background-image: url('./image/ui/entities/entities-slow-trap.svg');
 }
 
 [data-building=ArrowTower]::after {
-    background-image: url('/asset/image/ui/entities/entities-arrow-tower.svg');
+    background-image: url('./image/ui/entities/entities-arrow-tower.svg');
 }
 
 [data-building=CannonTower]::after {
-    background-image: url('/asset/image/ui/entities/entities-cannon-tower.svg');
+    background-image: url('./image/ui/entities/entities-cannon-tower.svg');
 }
 
 [data-building=MeleeTower]::after {
-    background-image: url('/asset/image/ui/entities/entities-melee-tower.svg');
+    background-image: url('./image/ui/entities/entities-melee-tower.svg');
 }
 
 [data-building=BombTower]::after {
-    background-image: url('/asset/image/ui/entities/entities-bomb-tower.svg');
+    background-image: url('./image/ui/entities/entities-bomb-tower.svg');
 }
 
 [data-building=MagicTower]::after {
-    background-image: url('/asset/image/ui/entities/entities-mage-tower.svg');
+    background-image: url('./image/ui/entities/entities-mage-tower.svg');
 }
 
 [data-building=GoldMine]::after {
-    background-image: url('/asset/image/ui/entities/entities-gold-mine.svg');
+    background-image: url('./image/ui/entities/entities-gold-mine.svg');
 }
 
 [data-building=Harvester]::after {
-    background-image: url('/asset/image/ui/entities/entities-harvester.svg');
+    background-image: url('./image/ui/entities/entities-harvester.svg');
 }
 
 [data-building=GoldStash]::after {
-    background-image: url('/asset/image/ui/entities/entities-gold-stash.svg');
+    background-image: url('./image/ui/entities/entities-gold-stash.svg');
 }
