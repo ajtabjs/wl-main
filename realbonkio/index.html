@@ -271,46 +271,89 @@ window.BONK_WS_ORIGIN = "";
 
   // ---- WebSocket ---------------------------------------------------------
   const NativeWS = window.WebSocket;
-  function ProxyWS(url, protocols) {
-    const candidates = wsCandidates(url);
-    const connect = target => protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
-    if (!candidates.length) return connect(url);
-    const start = wsIndex;
-    for (let attempt = 0; attempt < candidates.length; attempt++) {
-      const index = (start + attempt) % candidates.length;
-      let socket;
-      try {
-        socket = connect(candidates[index]);
-      } catch (error) {
-        if (error.name !== 'NetworkError' && error.name !== 'SecurityError') throw error;
-        continue;
-      }
-      wsIndex = index;
-      let opened = false;
-      let failedOnce = false;
-      const failed = () => {
-        if (opened || failedOnce || wsIndex !== index) return;
-        failedOnce = true;
-        if (wsIndex + 1 < candidates.length) wsIndex++;
-        else { wsDirect = true; proxiesFailed(); }
+  class ProxyWS extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      const candidates = wsCandidates(url);
+      const connect = target => protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
+      if (!candidates.length) return connect(url);
+      const start = wsIndex;
+      let attempt = 0;
+      let cancelled = false;
+      const next = () => {
+        let socket, index;
+        while (attempt < candidates.length) {
+          index = (start + attempt++) % candidates.length;
+          try {
+            socket = connect(candidates[index]);
+            break;
+          } catch (error) {
+            if (error.name !== 'NetworkError' && error.name !== 'SecurityError') throw error;
+          }
+        }
+        if (!socket) {
+          wsDirect = true;
+          proxiesFailed();
+          socket = connect(url);
+          index = -1;
+        }
+        if (this.socket) socket.binaryType = this.socket.binaryType;
+        this.socket = socket;
+        let opened = false;
+        const retry = () => {
+          if (this.socket !== socket || opened || cancelled || index < 0) return false;
+          clearTimeout(timer);
+          next();
+          return true;
+        };
+        const timer = index < 0 ? null : setTimeout(() => {
+          if (retry()) socket.close();
+        }, 4000);
+        this.close = (...args) => {
+          socket.close(...args);
+          cancelled = true;
+          clearTimeout(timer);
+        };
+        socket.addEventListener('open', () => {
+          if (this.socket !== socket || cancelled) return;
+          clearTimeout(timer);
+          opened = true;
+          if (index >= 0) wsIndex = index;
+          this.emit(new Event('open'));
+        });
+        socket.addEventListener('message', event => {
+          if (this.socket === socket) this.emit(new MessageEvent('message', event));
+        });
+        socket.addEventListener('error', () => {
+          if (this.socket === socket && !retry()) this.emit(new Event('error'));
+        });
+        socket.addEventListener('close', event => {
+          if (this.socket !== socket || retry()) return;
+          clearTimeout(timer);
+          if (opened && index >= 0 && !cancelled && (event.code === 1006 || event.code === 1011)) {
+            wsIndex = (index + 1) % candidates.length;
+          }
+          this.emit(new CloseEvent('close', event));
+        });
       };
-      socket.addEventListener('open', () => { opened = true; });
-      socket.addEventListener('error', failed);
-      socket.addEventListener('close', (event) => {
-        if (event.code === 1006 || event.code === 1011) opened = false;
-        failed();
-      });
-      return socket;
+      next();
     }
-    wsDirect = true;
-    proxiesFailed();
-    return connect(url);
+    emit(event) {
+      this.dispatchEvent(event);
+      this['on' + event.type]?.call(this, event);
+    }
+    get url() { return this.socket.url; }
+    get protocol() { return this.socket.protocol; }
+    get extensions() { return this.socket.extensions; }
+    get bufferedAmount() { return this.socket.bufferedAmount; }
+    get readyState() { return this.socket.readyState; }
+    get binaryType() { return this.socket.binaryType; }
+    set binaryType(value) { this.socket.binaryType = value; }
+    send(data) { this.socket.send(data); }
   }
-  ProxyWS.prototype = NativeWS.prototype;
-  ProxyWS.CONNECTING = NativeWS.CONNECTING;
-  ProxyWS.OPEN = NativeWS.OPEN;
-  ProxyWS.CLOSING = NativeWS.CLOSING;
-  ProxyWS.CLOSED = NativeWS.CLOSED;
+  for (const name of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) {
+    ProxyWS[name] = ProxyWS.prototype[name] = NativeWS[name];
+  }
   window.WebSocket = ProxyWS;
 
   // ---- lngtd script insertion -------------------------------------------
@@ -948,46 +991,89 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   // ---- WebSocket ---------------------------------------------------------
   const NativeWS = window.WebSocket;
-  function ProxyWS(url, protocols) {
-    const candidates = wsCandidates(url);
-    const connect = target =&gt; protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
-    if (!candidates.length) return connect(url);
-    const start = wsIndex;
-    for (let attempt = 0; attempt &lt; candidates.length; attempt++) {
-      const index = (start + attempt) % candidates.length;
-      let socket;
-      try {
-        socket = connect(candidates[index]);
-      } catch (error) {
-        if (error.name !== &#x27;NetworkError&#x27; &amp;&amp; error.name !== &#x27;SecurityError&#x27;) throw error;
-        continue;
-      }
-      wsIndex = index;
-      let opened = false;
-      let failedOnce = false;
-      const failed = () =&gt; {
-        if (opened || failedOnce || wsIndex !== index) return;
-        failedOnce = true;
-        if (wsIndex + 1 &lt; candidates.length) wsIndex++;
-        else { wsDirect = true; proxiesFailed(); }
+  class ProxyWS extends EventTarget {
+    constructor(url, protocols) {
+      super();
+      const candidates = wsCandidates(url);
+      const connect = target =&gt; protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
+      if (!candidates.length) return connect(url);
+      const start = wsIndex;
+      let attempt = 0;
+      let cancelled = false;
+      const next = () =&gt; {
+        let socket, index;
+        while (attempt &lt; candidates.length) {
+          index = (start + attempt++) % candidates.length;
+          try {
+            socket = connect(candidates[index]);
+            break;
+          } catch (error) {
+            if (error.name !== &#x27;NetworkError&#x27; &amp;&amp; error.name !== &#x27;SecurityError&#x27;) throw error;
+          }
+        }
+        if (!socket) {
+          wsDirect = true;
+          proxiesFailed();
+          socket = connect(url);
+          index = -1;
+        }
+        if (this.socket) socket.binaryType = this.socket.binaryType;
+        this.socket = socket;
+        let opened = false;
+        const retry = () =&gt; {
+          if (this.socket !== socket || opened || cancelled || index &lt; 0) return false;
+          clearTimeout(timer);
+          next();
+          return true;
+        };
+        const timer = index &lt; 0 ? null : setTimeout(() =&gt; {
+          if (retry()) socket.close();
+        }, 4000);
+        this.close = (...args) =&gt; {
+          socket.close(...args);
+          cancelled = true;
+          clearTimeout(timer);
+        };
+        socket.addEventListener(&#x27;open&#x27;, () =&gt; {
+          if (this.socket !== socket || cancelled) return;
+          clearTimeout(timer);
+          opened = true;
+          if (index &gt;= 0) wsIndex = index;
+          this.emit(new Event(&#x27;open&#x27;));
+        });
+        socket.addEventListener(&#x27;message&#x27;, event =&gt; {
+          if (this.socket === socket) this.emit(new MessageEvent(&#x27;message&#x27;, event));
+        });
+        socket.addEventListener(&#x27;error&#x27;, () =&gt; {
+          if (this.socket === socket &amp;&amp; !retry()) this.emit(new Event(&#x27;error&#x27;));
+        });
+        socket.addEventListener(&#x27;close&#x27;, event =&gt; {
+          if (this.socket !== socket || retry()) return;
+          clearTimeout(timer);
+          if (opened &amp;&amp; index &gt;= 0 &amp;&amp; !cancelled &amp;&amp; (event.code === 1006 || event.code === 1011)) {
+            wsIndex = (index + 1) % candidates.length;
+          }
+          this.emit(new CloseEvent(&#x27;close&#x27;, event));
+        });
       };
-      socket.addEventListener(&#x27;open&#x27;, () =&gt; { opened = true; });
-      socket.addEventListener(&#x27;error&#x27;, failed);
-      socket.addEventListener(&#x27;close&#x27;, (event) =&gt; {
-        if (event.code === 1006 || event.code === 1011) opened = false;
-        failed();
-      });
-      return socket;
+      next();
     }
-    wsDirect = true;
-    proxiesFailed();
-    return connect(url);
+    emit(event) {
+      this.dispatchEvent(event);
+      this[&#x27;on&#x27; + event.type]?.call(this, event);
+    }
+    get url() { return this.socket.url; }
+    get protocol() { return this.socket.protocol; }
+    get extensions() { return this.socket.extensions; }
+    get bufferedAmount() { return this.socket.bufferedAmount; }
+    get readyState() { return this.socket.readyState; }
+    get binaryType() { return this.socket.binaryType; }
+    set binaryType(value) { this.socket.binaryType = value; }
+    send(data) { this.socket.send(data); }
   }
-  ProxyWS.prototype = NativeWS.prototype;
-  ProxyWS.CONNECTING = NativeWS.CONNECTING;
-  ProxyWS.OPEN = NativeWS.OPEN;
-  ProxyWS.CLOSING = NativeWS.CLOSING;
-  ProxyWS.CLOSED = NativeWS.CLOSED;
+  for (const name of [&#x27;CONNECTING&#x27;, &#x27;OPEN&#x27;, &#x27;CLOSING&#x27;, &#x27;CLOSED&#x27;]) {
+    ProxyWS[name] = ProxyWS.prototype[name] = NativeWS[name];
+  }
   window.WebSocket = ProxyWS;
 
   // ---- lngtd script insertion -------------------------------------------
