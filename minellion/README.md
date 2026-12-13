@@ -33,7 +33,7 @@ back.
 ## Pinned CDN base
 
 Every page carries
-`<base href="https://gcore.jsdelivr.net/gh/ajtabjs/wl-main@d50382b3579d92e3b587a383a3c9509979d30609/minellion/">`.
+`<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@d50382b3579d92e3b587a383a3c9509979d30609/minellion/">`.
 The full commit hash pins the mirror to an immutable jsDelivr snapshot.
 Asset references and API calls are written as `./` URLs, so they resolve against the
 pinned CDN; navigation links stay root-relative and keep the page on the host.
