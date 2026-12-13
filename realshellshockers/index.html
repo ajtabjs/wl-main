@@ -36,7 +36,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
 (() => {
   const base = document.baseURI;
   const relay = window.SHELLSHOCK_PROXY_ORIGIN;
-  const asset = path => relay + '/__proxy?url=' + encodeURIComponent('https://shellshock.io/' + path);
+  const asset = (path, origin = relay) => origin + '/__proxy?url=' + encodeURIComponent('https://shellshock.io/' + path);
   const missing = /^(?:models\/|maps\/.*\.lightmap|rust\/pkg\/|img\/(?:particles\.webp|skyboxes\/|stamps\/)|data\/(?:shellNews|shellYouTube|twitchStreams)\.json)/;
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
@@ -52,11 +52,18 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
     return window.fetch(asset(path), init);
   };
 
+  const retries = new WeakMap();
   document.addEventListener('error', event => {
     const image = event.target;
-    if (image instanceof HTMLImageElement && image.src.startsWith(base)) {
-      image.src = asset(image.src.slice(base.length));
-    }
+    if (!(image instanceof HTMLImageElement)) return;
+    const previous = retries.get(image);
+    const origins = window.GAME_PROXY_ORIGINS;
+    const index = image.src.startsWith(base) ? 0 : previous?.url === image.src ? previous.index + 1 : -1;
+    if (!origins[index]) return;
+    const path = index === 0 ? image.src.slice(base.length) : previous.path;
+    const url = asset(path, origins[index]);
+    retries.set(image, { url, path, index });
+    image.src = url;
   }, true);
 
   // The built-in main-thread renderer keeps game sockets in the page's relay shim.
