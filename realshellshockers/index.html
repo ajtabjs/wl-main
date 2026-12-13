@@ -43,19 +43,26 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
     const raw = input instanceof Request ? input.url : String(input);
     if (raw === '/unblocked/json/proxy-list.json') return window.fetch(asset(raw.slice(1)), init);
     const url = new URL(raw, base).href;
-    if (!url.startsWith(base)) return nativeFetch(input, init);
+    const method = init?.method ?? input?.method ?? 'GET';
+    if (!url.startsWith(base) || url === base || method.toUpperCase() !== 'GET') return nativeFetch(input, init);
     const path = url.slice(base.length);
+    const signal = init?.signal ?? input?.signal;
     if (!missing.test(path)) {
-      const response = await nativeFetch(input, init);
-      if (![403, 404].includes(response.status)) return response;
+      try {
+        const response = await nativeFetch(input, init);
+        if (response.status < 500 && ![403, 404, 429].includes(response.status)) return response;
+      } catch (error) {
+        if (signal?.aborted || !(error instanceof TypeError)) throw error;
+      }
     }
-    return window.fetch(asset(path), init);
+    const target = asset(path);
+    return window.fetch(input instanceof Request ? new Request(target, input) : target, init);
   };
 
   const retries = new WeakMap();
   document.addEventListener('error', event => {
     const image = event.target;
-    if (!(image instanceof HTMLImageElement)) return;
+    if (!(image instanceof HTMLImageElement) || !image.getAttribute('src')?.trim() || image.src === base) return;
     const previous = retries.get(image);
     const origins = window.GAME_PROXY_ORIGINS;
     const index = image.src.startsWith(base) ? 0 : previous?.url === image.src ? previous.index + 1 : -1;
