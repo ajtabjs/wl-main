@@ -41,7 +41,16 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const raw = input instanceof Request ? input.url : String(input);
-    if (raw === '/unblocked/json/proxy-list.json') return window.fetch(asset(raw.slice(1)), init);
+    if (raw === '/unblocked/json/proxy-list.json') {
+      // The optional menu experiment expects a list even during a relay outage.
+      try {
+        const response = await window.fetch(asset(raw.slice(1)), init);
+        if (response.ok && Array.isArray(await response.clone().json())) return response;
+      } catch (error) {
+        if (init?.signal?.aborted) throw error;
+      }
+      return Response.json([]);
+    }
     const url = new URL(raw, base).href;
     const method = init?.method ?? input?.method ?? 'GET';
     if (!url.startsWith(base) || url === base || method.toUpperCase() !== 'GET') return nativeFetch(input, init);

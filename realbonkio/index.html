@@ -114,6 +114,7 @@ window.BONK_WS_ORIGIN = "";
     return origins.map((origin, idx) => ({
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
+      optional: x.hostname === 'hitbox.io' && x.pathname === '/scripts/playercount.json',
       credentials: 'include',
     }));
   };
@@ -180,12 +181,12 @@ window.BONK_WS_ORIGIN = "";
       if (retryable && attempt + 1 < candidates.length) {
         return fetchAttempt(input, init, candidates, attempt + 1);
       }
-      if (retryable) proxiesFailed();
-      if (pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      if (retryable && !pick.optional) proxiesFailed();
+      if (!retryable && !pick.optional && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) => {
       if (attempt + 1 < candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
-      if (pick.idx >= 0) proxiesFailed();
+      if (pick.idx >= 0 && !pick.optional) proxiesFailed();
       throw error;
     });
   };
@@ -764,6 +765,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     return origins.map((origin, idx) =&gt; ({
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
+      optional: x.hostname === &#x27;hitbox.io&#x27; &amp;&amp; x.pathname === &#x27;/scripts/playercount.json&#x27;,
       credentials: &#x27;include&#x27;,
     }));
   };
@@ -830,12 +832,12 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       if (retryable &amp;&amp; attempt + 1 &lt; candidates.length) {
         return fetchAttempt(input, init, candidates, attempt + 1);
       }
-      if (retryable) proxiesFailed();
-      if (pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      if (retryable &amp;&amp; !pick.optional) proxiesFailed();
+      if (!retryable &amp;&amp; !pick.optional &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) =&gt; {
       if (attempt + 1 &lt; candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
-      if (pick.idx &gt;= 0) proxiesFailed();
+      if (pick.idx &gt;= 0 &amp;&amp; !pick.optional) proxiesFailed();
       throw error;
     });
   };
