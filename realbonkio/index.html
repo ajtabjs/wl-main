@@ -227,19 +227,26 @@ window.BONK_WS_ORIGIN = "";
       try { this.withCredentials = state?.credentials === 'include'; } catch {}
     }
     if (state && state.candidates.length > 1) {
-      this.addEventListener('error', () => {
+      const pendingRetry = () => xhrState.get(this) === state && state.attempt + 1 < state.candidates.length;
+      this.addEventListener('readystatechange', event => {
+        if (this.readyState === 4 && this.status === 0 && pendingRetry()) event.stopImmediatePropagation();
+      }, true);
+      this.addEventListener('error', event => {
+        if (xhrState.get(this) !== state) return;
         if (state.attempt + 1 >= state.candidates.length) { proxiesFailed(); return; }
+        event.stopImmediatePropagation();
+        this.addEventListener('loadend', end => end.stopImmediatePropagation(), { capture: true, once: true });
         state.attempt++;
         state.credentials = state.candidates[state.attempt].credentials || 'include';
-        try { this.withCredentials = state.credentials === 'include'; } catch {}
         xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
+        try { this.withCredentials = state.credentials === 'include'; } catch {}
         xhrSend.apply(this, args);
-      });
+      }, true);
     }
     if (state && state.candidates.length) {
       this.addEventListener('load', () => {
         const pick = state.candidates[state.attempt];
-        if (pick && pick.idx >= 0) httpIndex = pick.idx;
+        if (pick && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
@@ -870,19 +877,26 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       try { this.withCredentials = state?.credentials === &#x27;include&#x27;; } catch {}
     }
     if (state &amp;&amp; state.candidates.length &gt; 1) {
-      this.addEventListener(&#x27;error&#x27;, () =&gt; {
+      const pendingRetry = () =&gt; xhrState.get(this) === state &amp;&amp; state.attempt + 1 &lt; state.candidates.length;
+      this.addEventListener(&#x27;readystatechange&#x27;, event =&gt; {
+        if (this.readyState === 4 &amp;&amp; this.status === 0 &amp;&amp; pendingRetry()) event.stopImmediatePropagation();
+      }, true);
+      this.addEventListener(&#x27;error&#x27;, event =&gt; {
+        if (xhrState.get(this) !== state) return;
         if (state.attempt + 1 &gt;= state.candidates.length) { proxiesFailed(); return; }
+        event.stopImmediatePropagation();
+        this.addEventListener(&#x27;loadend&#x27;, end =&gt; end.stopImmediatePropagation(), { capture: true, once: true });
         state.attempt++;
         state.credentials = state.candidates[state.attempt].credentials || &#x27;include&#x27;;
-        try { this.withCredentials = state.credentials === &#x27;include&#x27;; } catch {}
         xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
+        try { this.withCredentials = state.credentials === &#x27;include&#x27;; } catch {}
         xhrSend.apply(this, args);
-      });
+      }, true);
     }
     if (state &amp;&amp; state.candidates.length) {
       this.addEventListener(&#x27;load&#x27;, () =&gt; {
         const pick = state.candidates[state.attempt];
-        if (pick &amp;&amp; pick.idx &gt;= 0) httpIndex = pick.idx;
+        if (pick &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
