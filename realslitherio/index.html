@@ -42,6 +42,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
 (() => {
   const relays = window.GAME_PROXY_ORIGINS;
   let selected = 0;
+  let assetRelay;
   let alerted = false;
   const failed = () => {
     if (alerted) return;
@@ -55,10 +56,10 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
     if (!['/__ws', '/__proxy', '/__servers'].includes(route)) return [];
     const bases = relays.map(origin => ws ? origin.replace(/^http/, 'ws') : origin);
     if (!bases.includes(url.origin + url.pathname.slice(0, -route.length))) return [];
-    const start = selected;
+    const start = route === '/__proxy' ? assetRelay ?? selected : selected;
     return bases.map((_, offset) => {
       const index = (start + offset) % bases.length;
-      return { index, url: bases[index] + route + url.search };
+      return { index, route, url: bases[index] + route + url.search };
     });
   }
 
@@ -75,7 +76,8 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       try {
         const response = await nativeFetch(request ? new Request(target.url, input.clone()) : target.url, options);
         if (response.status >= 500 || response.status === 429) throw new Error('relay unavailable');
-        selected = target.index;
+        if (response.ok && target.route === '/__servers') selected = target.index;
+        if (response.ok && target.route === '/__proxy') assetRelay = target.index;
         return response;
       } catch (e) {
         if (signal?.aborted) throw e;
@@ -83,7 +85,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       }
     }
     // Optional resources can be unavailable even while gameplay is connected.
-    if (urls[0].url.includes('/__servers')) failed();
+    if (urls[0].route === '/__servers') failed();
     throw error;
   };
 
@@ -142,7 +144,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       socket.onopen = () => {
         clearTimeout(timer);
         if (this.socket !== socket || this.readyState !== 0) return;
-        selected = target.index;
+        if (!this.probe) selected = target.index;
         this.readyState = 1;
         this.emit(new Event('open'));
       };

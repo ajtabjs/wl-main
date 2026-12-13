@@ -35,7 +35,23 @@ const map = value => {
   return value;
 };
 const fetch = window.fetch.bind(window);
-window.fetch = (input, init) => fetch(input instanceof Request ? new Request(map(input.url), input) : map(input), init);
+window.fetch = async (input, init) => {
+  const target = input instanceof Request ? new Request(map(input.url), input) : map(input);
+  const url = new URL(target.url || target, base);
+  if (!url.href.startsWith(base) || !url.pathname.endsWith('/zombs_wasm.wasm')) return fetch(target, init);
+  const alternate = url.hostname === 'cdn.jsdelivr.net' ? 'fastly.jsdelivr.net' : 'cdn.jsdelivr.net';
+  for (const host of [url.hostname, alternate]) {
+    url.hostname = host;
+    try {
+      const signal = AbortSignal.timeout(15000);
+      const result = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
+      if (result.ok) return result;
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+    }
+  }
+  throw new Error('Unable to download Zombs WebAssembly');
+};
 const open = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function(method, url, ...rest) { return open.call(this, method, map(url), ...rest); };
 function retryImage() {
@@ -62,6 +78,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
 (() => {
   const relays = window.GAME_PROXY_ORIGINS;
   let selected = 0;
+  let assetRelay;
   let alerted = false;
   const failed = () => {
     if (alerted) return;
@@ -75,10 +92,10 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
     if (!['/__ws', '/__proxy', '/__servers'].includes(route)) return [];
     const bases = relays.map(origin => ws ? origin.replace(/^http/, 'ws') : origin);
     if (!bases.includes(url.origin + url.pathname.slice(0, -route.length))) return [];
-    const start = selected;
+    const start = route === '/__proxy' ? assetRelay ?? selected : selected;
     return bases.map((_, offset) => {
       const index = (start + offset) % bases.length;
-      return { index, url: bases[index] + route + url.search };
+      return { index, route, url: bases[index] + route + url.search };
     });
   }
 
@@ -95,7 +112,8 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       try {
         const response = await nativeFetch(request ? new Request(target.url, input.clone()) : target.url, options);
         if (response.status >= 500 || response.status === 429) throw new Error('relay unavailable');
-        selected = target.index;
+        if (response.ok && target.route === '/__servers') selected = target.index;
+        if (response.ok && target.route === '/__proxy') assetRelay = target.index;
         return response;
       } catch (e) {
         if (signal?.aborted) throw e;
@@ -103,7 +121,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       }
     }
     // Optional resources can be unavailable even while gameplay is connected.
-    if (urls[0].url.includes('/__servers')) failed();
+    if (urls[0].route === '/__servers') failed();
     throw error;
   };
 
@@ -162,7 +180,7 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
       socket.onopen = () => {
         clearTimeout(timer);
         if (this.socket !== socket || this.readyState !== 0) return;
-        selected = target.index;
+        if (!this.probe) selected = target.index;
         this.readyState = 1;
         this.emit(new Event('open'));
       };
@@ -512,7 +530,39 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
         </div>
     </div>
         <script>document.write("\u003cscript onerror=\"this.dataset.retry=1\" src=\"asset/sentry.js\">\u003c/script>")</script><script>if(document.currentScript.previousElementSibling.dataset.retry)document.write("\u003cscript src=\"https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@c019b66d2b0b2227f0d80189f11faf645e02bf3e/realzombsio/asset/sentry.js\">\u003c/script>")</script>
-    <script>document.write("\u003cscript onerror=\"this.dataset.retry=1\" src=\"asset/app.js?1795725833\">\u003c/script>")</script><script>if(document.currentScript.previousElementSibling.dataset.retry)document.write("\u003cscript src=\"https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@c019b66d2b0b2227f0d80189f11faf645e02bf3e/realzombsio/asset/app.js?1795725833\">\u003c/script>")</script>
+    <script>
+(() => {
+  const play = document.querySelector('.hud-intro-play');
+  const label = play.textContent;
+  play.disabled = true;
+  play.textContent = 'Loading…';
+  const originals = new Map();
+  function reload(event) {
+    event.stopImmediatePropagation();
+    location.reload();
+  }
+  function finish(success) {
+    for (const [name, method] of originals) WebAssembly[name] = method;
+    clearTimeout(timeout);
+    play.textContent = success ? label : 'Reload';
+    if (success) play.removeEventListener('click', reload, true);
+    else play.addEventListener('click', reload, true);
+    play.disabled = false;
+  }
+  const timeout = setTimeout(() => finish(false), 60000);
+  for (const name of ['instantiate', 'instantiateStreaming']) {
+    const method = WebAssembly[name];
+    if (!method) continue;
+    originals.set(name, method);
+    WebAssembly[name] = function(...args) {
+      const result = method.apply(this, args);
+      result.then(() => setTimeout(finish, 0, true), () => {});
+      return result;
+    };
+  }
+})();
+</script>
+<script>document.write("\u003cscript onerror=\"this.dataset.retry=1\" src=\"asset/app.js?1795725833\">\u003c/script>")</script><script>if(document.currentScript.previousElementSibling.dataset.retry)document.write("\u003cscript src=\"https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@c019b66d2b0b2227f0d80189f11faf645e02bf3e/realzombsio/asset/app.js?1795725833\">\u003c/script>")</script>
     <script>
         Sentry.init({
             dsn: 'https://0682fea007384f2290dae5ab4b2bf78c@sentry.end.gg/3',
