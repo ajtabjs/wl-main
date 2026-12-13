@@ -90,7 +90,7 @@ window.BONK_WS_ORIGIN = "";
 
   // Relay candidates for an HTTP URL, in preference order. `idx` identifies the
   // entry in HTTP_ORIGINS, or -1 for a direct (non-relayed) URL.
-  const httpCandidates = (u) => {
+  const httpCandidates = (u, method = 'GET') => {
     const x = absolute(u);
     if (!x || x.host === SELF) return [];
     if (x.protocol !== 'http:' && x.protocol !== 'https:') return [];
@@ -110,17 +110,20 @@ window.BONK_WS_ORIGIN = "";
     }
 
     if (!ZONES.test(x.hostname) && x.hostname !== "hitbox.io") return [];
+    const handshake = /^GET$/i.test(method) && x.hostname.endsWith('.multiplayer.gg') &&
+      !x.searchParams.has('sid') && (x.pathname === '/socket.io/' || x.pathname === '/myapp/peerjs/id');
     const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
     return origins.map((origin, idx) => ({
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
+      handshake,
       optional: x.hostname === 'hitbox.io' && x.pathname === '/scripts/playercount.json',
       credentials: 'include',
     }));
   };
 
-  const orderedHttpCandidates = (u) => {
-    const all = httpCandidates(u);
+  const orderedHttpCandidates = (u, method) => {
+    const all = httpCandidates(u, method);
     if (all.length < 2) return all;
     const start = Math.min(httpIndex, all.length - 1);
     return all.slice(start).concat(all.slice(0, start));
@@ -144,6 +147,7 @@ window.BONK_WS_ORIGIN = "";
 
   // ---- fetch -------------------------------------------------------------
   const nativeFetch = window.fetch.bind(window);
+  const gatewayError = status => [502, 503, 504, 526].includes(status);
 
   const fetchAttempt = (input, init, candidates, attempt) => {
     const pick = candidates[attempt];
@@ -177,12 +181,12 @@ window.BONK_WS_ORIGIN = "";
       timeout = setTimeout(() => reject(new Error('relay timed out')), 15000);
     });
     return Promise.race([promise, deadline]).finally(() => clearTimeout(timeout)).then((response) => {
-      const retryable = response && (response.status === 502 || response.status === 503 || response.status === 504);
+      const retryable = gatewayError(response.status) && (response.status !== 526 || pick.handshake);
       if (retryable && attempt + 1 < candidates.length) {
         return fetchAttempt(input, init, candidates, attempt + 1);
       }
-      if (retryable && !pick.optional) proxiesFailed();
-      if (!retryable && !pick.optional && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      if (retryable && !pick.optional && !pick.handshake) proxiesFailed();
+      if (!gatewayError(response.status) && !pick.optional && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) => {
       if (attempt + 1 < candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
@@ -196,7 +200,8 @@ window.BONK_WS_ORIGIN = "";
     if (typeof input === 'string' || input instanceof URL) url = String(input);
     else if (input instanceof Request) url = input.url;
 
-    const candidates = url ? orderedHttpCandidates(url) : [];
+    const method = input instanceof Request ? input.method : init?.method;
+    const candidates = url ? orderedHttpCandidates(url, method) : [];
     if (!candidates.length) return nativeFetch(input, init);
     return fetchAttempt(input, init, candidates, 0);
   };
@@ -209,7 +214,7 @@ window.BONK_WS_ORIGIN = "";
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = 'sound/128_mcg.mp3';
-    const candidates = orderedHttpCandidates(url);
+    const candidates = orderedHttpCandidates(url, method);
     const state = {
       method,
       rest,
@@ -229,12 +234,11 @@ window.BONK_WS_ORIGIN = "";
     }
     if (state && state.candidates.length > 1) {
       const pendingRetry = () => xhrState.get(this) === state && state.attempt + 1 < state.candidates.length;
+      const failedHandshake = () => state.candidates[state.attempt].handshake && gatewayError(this.status);
       this.addEventListener('readystatechange', event => {
-        if (this.readyState === 4 && this.status === 0 && pendingRetry()) event.stopImmediatePropagation();
+        if (this.readyState === 4 && pendingRetry() && (this.status === 0 || failedHandshake())) event.stopImmediatePropagation();
       }, true);
-      this.addEventListener('error', event => {
-        if (xhrState.get(this) !== state) return;
-        if (state.attempt + 1 >= state.candidates.length) { proxiesFailed(); return; }
+      const retry = event => {
         event.stopImmediatePropagation();
         this.addEventListener('loadend', end => end.stopImmediatePropagation(), { capture: true, once: true });
         state.attempt++;
@@ -242,12 +246,20 @@ window.BONK_WS_ORIGIN = "";
         xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
         try { this.withCredentials = state.credentials === 'include'; } catch {}
         xhrSend.apply(this, args);
+      };
+      this.addEventListener('error', event => {
+        if (xhrState.get(this) !== state) return;
+        if (pendingRetry()) retry(event);
+        else proxiesFailed();
+      }, true);
+      this.addEventListener('load', event => {
+        if (pendingRetry() && failedHandshake()) retry(event);
       }, true);
     }
     if (state && state.candidates.length) {
       this.addEventListener('load', () => {
         const pick = state.candidates[state.attempt];
-        if (pick && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+        if (xhrState.get(this) === state && !gatewayError(this.status) && pick && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
@@ -741,7 +753,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   // Relay candidates for an HTTP URL, in preference order. `idx` identifies the
   // entry in HTTP_ORIGINS, or -1 for a direct (non-relayed) URL.
-  const httpCandidates = (u) =&gt; {
+  const httpCandidates = (u, method = &#x27;GET&#x27;) =&gt; {
     const x = absolute(u);
     if (!x || x.host === SELF) return [];
     if (x.protocol !== &#x27;http:&#x27; &amp;&amp; x.protocol !== &#x27;https:&#x27;) return [];
@@ -761,17 +773,20 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     }
 
     if (!ZONES.test(x.hostname) &amp;&amp; x.hostname !== &quot;hitbox.io&quot;) return [];
+    const handshake = /^GET$/i.test(method) &amp;&amp; x.hostname.endsWith(&#x27;.multiplayer.gg&#x27;) &amp;&amp;
+      !x.searchParams.has(&#x27;sid&#x27;) &amp;&amp; (x.pathname === &#x27;/socket.io/&#x27; || x.pathname === &#x27;/myapp/peerjs/id&#x27;);
     const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
     return origins.map((origin, idx) =&gt; ({
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
+      handshake,
       optional: x.hostname === &#x27;hitbox.io&#x27; &amp;&amp; x.pathname === &#x27;/scripts/playercount.json&#x27;,
       credentials: &#x27;include&#x27;,
     }));
   };
 
-  const orderedHttpCandidates = (u) =&gt; {
-    const all = httpCandidates(u);
+  const orderedHttpCandidates = (u, method) =&gt; {
+    const all = httpCandidates(u, method);
     if (all.length &lt; 2) return all;
     const start = Math.min(httpIndex, all.length - 1);
     return all.slice(start).concat(all.slice(0, start));
@@ -795,6 +810,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   // ---- fetch -------------------------------------------------------------
   const nativeFetch = window.fetch.bind(window);
+  const gatewayError = status =&gt; [502, 503, 504, 526].includes(status);
 
   const fetchAttempt = (input, init, candidates, attempt) =&gt; {
     const pick = candidates[attempt];
@@ -828,12 +844,12 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       timeout = setTimeout(() =&gt; reject(new Error(&#x27;relay timed out&#x27;)), 15000);
     });
     return Promise.race([promise, deadline]).finally(() =&gt; clearTimeout(timeout)).then((response) =&gt; {
-      const retryable = response &amp;&amp; (response.status === 502 || response.status === 503 || response.status === 504);
+      const retryable = gatewayError(response.status) &amp;&amp; (response.status !== 526 || pick.handshake);
       if (retryable &amp;&amp; attempt + 1 &lt; candidates.length) {
         return fetchAttempt(input, init, candidates, attempt + 1);
       }
-      if (retryable &amp;&amp; !pick.optional) proxiesFailed();
-      if (!retryable &amp;&amp; !pick.optional &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+      if (retryable &amp;&amp; !pick.optional &amp;&amp; !pick.handshake) proxiesFailed();
+      if (!gatewayError(response.status) &amp;&amp; !pick.optional &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) =&gt; {
       if (attempt + 1 &lt; candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
@@ -847,7 +863,8 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     if (typeof input === &#x27;string&#x27; || input instanceof URL) url = String(input);
     else if (input instanceof Request) url = input.url;
 
-    const candidates = url ? orderedHttpCandidates(url) : [];
+    const method = input instanceof Request ? input.method : init?.method;
+    const candidates = url ? orderedHttpCandidates(url, method) : [];
     if (!candidates.length) return nativeFetch(input, init);
     return fetchAttempt(input, init, candidates, 0);
   };
@@ -860,7 +877,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = &#x27;sound/128_mcg.mp3&#x27;;
-    const candidates = orderedHttpCandidates(url);
+    const candidates = orderedHttpCandidates(url, method);
     const state = {
       method,
       rest,
@@ -880,12 +897,11 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     }
     if (state &amp;&amp; state.candidates.length &gt; 1) {
       const pendingRetry = () =&gt; xhrState.get(this) === state &amp;&amp; state.attempt + 1 &lt; state.candidates.length;
+      const failedHandshake = () =&gt; state.candidates[state.attempt].handshake &amp;&amp; gatewayError(this.status);
       this.addEventListener(&#x27;readystatechange&#x27;, event =&gt; {
-        if (this.readyState === 4 &amp;&amp; this.status === 0 &amp;&amp; pendingRetry()) event.stopImmediatePropagation();
+        if (this.readyState === 4 &amp;&amp; pendingRetry() &amp;&amp; (this.status === 0 || failedHandshake())) event.stopImmediatePropagation();
       }, true);
-      this.addEventListener(&#x27;error&#x27;, event =&gt; {
-        if (xhrState.get(this) !== state) return;
-        if (state.attempt + 1 &gt;= state.candidates.length) { proxiesFailed(); return; }
+      const retry = event =&gt; {
         event.stopImmediatePropagation();
         this.addEventListener(&#x27;loadend&#x27;, end =&gt; end.stopImmediatePropagation(), { capture: true, once: true });
         state.attempt++;
@@ -893,12 +909,20 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
         xhrOpen.call(this, state.method, state.candidates[state.attempt].url, ...state.rest);
         try { this.withCredentials = state.credentials === &#x27;include&#x27;; } catch {}
         xhrSend.apply(this, args);
+      };
+      this.addEventListener(&#x27;error&#x27;, event =&gt; {
+        if (xhrState.get(this) !== state) return;
+        if (pendingRetry()) retry(event);
+        else proxiesFailed();
+      }, true);
+      this.addEventListener(&#x27;load&#x27;, event =&gt; {
+        if (pendingRetry() &amp;&amp; failedHandshake()) retry(event);
       }, true);
     }
     if (state &amp;&amp; state.candidates.length) {
       this.addEventListener(&#x27;load&#x27;, () =&gt; {
         const pick = state.candidates[state.attempt];
-        if (pick &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+        if (xhrState.get(this) === state &amp;&amp; !gatewayError(this.status) &amp;&amp; pick &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
