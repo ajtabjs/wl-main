@@ -40,7 +40,7 @@ window.BONK_WS_ORIGIN = "";
 
   const trimOrigin = (value) => {
     const origin = String(value || '').trim().replace(/\/+$/, '');
-    return location.protocol === 'https:' ? (window.BONK_HTTPS_RELAYS?.[origin] || origin) : origin;
+    return location.protocol === 'http:' ? origin : (window.BONK_HTTPS_RELAYS?.[origin] || origin);
   };
   const unique = (values) => {
     const out = [];
@@ -69,7 +69,10 @@ window.BONK_WS_ORIGIN = "";
   let wsIndex = 0;
   let wsDirect = false;
   const proxiesFailed = () => {
-    const owner = window.parent || window;
+    let owner = window;
+    try {
+      if (window.parent?.__BONK_PROXY__) owner = window.parent;
+    } catch {}
     if (owner.__BONK_FAILURE_ALERTED__) return;
     owner.__BONK_FAILURE_ALERTED__ = true;
     owner.alert("all proxies failed to load! please make an issue on the discord <3");
@@ -204,6 +207,7 @@ window.BONK_WS_ORIGIN = "";
   const xhrState = new WeakMap();
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = 'sound/128_mcg.mp3';
     const candidates = orderedHttpCandidates(url);
     const state = {
       method,
@@ -679,7 +683,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   const trimOrigin = (value) =&gt; {
     const origin = String(value || &#x27;&#x27;).trim().replace(/\/+$/, &#x27;&#x27;);
-    return location.protocol === &#x27;https:&#x27; ? (window.BONK_HTTPS_RELAYS?.[origin] || origin) : origin;
+    return location.protocol === &#x27;http:&#x27; ? origin : (window.BONK_HTTPS_RELAYS?.[origin] || origin);
   };
   const unique = (values) =&gt; {
     const out = [];
@@ -708,7 +712,10 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
   let wsIndex = 0;
   let wsDirect = false;
   const proxiesFailed = () =&gt; {
-    const owner = window.parent || window;
+    let owner = window;
+    try {
+      if (window.parent?.__BONK_PROXY__) owner = window.parent;
+    } catch {}
     if (owner.__BONK_FAILURE_ALERTED__) return;
     owner.__BONK_FAILURE_ALERTED__ = true;
     owner.alert(&quot;all proxies failed to load! please make an issue on the discord &lt;3&quot;);
@@ -843,6 +850,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
   const xhrState = new WeakMap();
 
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = &#x27;sound/128_mcg.mp3&#x27;;
     const candidates = orderedHttpCandidates(url);
     const state = {
       method,
