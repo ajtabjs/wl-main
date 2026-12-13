@@ -127,6 +127,7 @@ window.BONK_WS_ORIGIN = "";
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
       handshake,
+      maps: x.pathname === '/scripts/matchmaking_maps.php' && /(^|\.)bonk2?\.io$/i.test(x.hostname),
       optional: x.hostname === 'hitbox.io' && x.pathname === '/scripts/playercount.json',
       credentials: 'include',
     }));
@@ -223,6 +224,19 @@ window.BONK_WS_ORIGIN = "";
   const proxiedXhr = new WeakSet();
   const xhrState = new WeakMap();
 
+  const waitForMaps = xhr => {
+    const modes = document.getElementById('quickPlayWindowModeContainer');
+    const title = document.getElementById('quickPlayWindowtopbar');
+    if (!modes || !title) return;
+    const label = title.textContent;
+    modes.inert = true;
+    title.textContent = 'Loading maps…';
+    xhr.addEventListener('loadend', () => {
+      modes.inert = xhr.status !== 200;
+      title.textContent = modes.inert ? 'Maps unavailable. Reload to try again.' : label;
+    }, { once: true });
+  };
+
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = 'sound/128_mcg.mp3';
     const candidates = orderedHttpCandidates(url, method);
@@ -240,14 +254,19 @@ window.BONK_WS_ORIGIN = "";
 
   XMLHttpRequest.prototype.send = function (...args) {
     const state = xhrState.get(this);
+    const maps = state?.candidates[0]?.maps;
+    if (maps && state.rest[0] !== false) {
+      if (!this.timeout) this.timeout = 15000;
+      waitForMaps(this);
+    }
     if (proxiedXhr.has(this)) {
       try { this.withCredentials = state?.credentials === 'include'; } catch {}
     }
     if (state && state.candidates.length > 1) {
       const pendingRetry = () => xhrState.get(this) === state && state.attempt + 1 < state.candidates.length;
-      const failedHandshake = () => state.candidates[state.attempt].handshake && gatewayError(this.status);
+      const retryable = () => (maps || state.candidates[state.attempt].handshake) && gatewayError(this.status);
       this.addEventListener('readystatechange', event => {
-        if (this.readyState === 4 && pendingRetry() && (this.status === 0 || failedHandshake())) event.stopImmediatePropagation();
+        if (this.readyState === 4 && pendingRetry() && (this.status === 0 || retryable())) event.stopImmediatePropagation();
       }, true);
       const retry = event => {
         event.stopImmediatePropagation();
@@ -258,16 +277,18 @@ window.BONK_WS_ORIGIN = "";
         try { this.withCredentials = state.credentials === 'include'; } catch {}
         xhrSend.apply(this, args);
       };
-      this.addEventListener('error', event => {
+      const onFailure = event => {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
         else if (!state.regionFailed) proxiesFailed();
-      }, true);
+      };
+      this.addEventListener('error', onFailure, true);
+      if (maps) this.addEventListener('timeout', onFailure, true);
       this.addEventListener('load', event => {
-        if (pendingRetry() && failedHandshake()) {
-          state.regionFailed = true;
-          retry(event);
-        }
+        if (xhrState.get(this) !== state || !retryable()) return;
+        if (!maps) state.regionFailed = true;
+        if (pendingRetry()) retry(event);
+        else if (maps) proxiesFailed();
       }, true);
     }
     if (state && state.candidates.length) {
@@ -851,6 +872,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
       idx,
       handshake,
+      maps: x.pathname === &#x27;/scripts/matchmaking_maps.php&#x27; &amp;&amp; /(^|\.)bonk2?\.io$/i.test(x.hostname),
       optional: x.hostname === &#x27;hitbox.io&#x27; &amp;&amp; x.pathname === &#x27;/scripts/playercount.json&#x27;,
       credentials: &#x27;include&#x27;,
     }));
@@ -947,6 +969,19 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
   const proxiedXhr = new WeakSet();
   const xhrState = new WeakMap();
 
+  const waitForMaps = xhr =&gt; {
+    const modes = document.getElementById(&#x27;quickPlayWindowModeContainer&#x27;);
+    const title = document.getElementById(&#x27;quickPlayWindowtopbar&#x27;);
+    if (!modes || !title) return;
+    const label = title.textContent;
+    modes.inert = true;
+    title.textContent = &#x27;Loading maps…&#x27;;
+    xhr.addEventListener(&#x27;loadend&#x27;, () =&gt; {
+      modes.inert = xhr.status !== 200;
+      title.textContent = modes.inert ? &#x27;Maps unavailable. Reload to try again.&#x27; : label;
+    }, { once: true });
+  };
+
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
     if (/^(?:\.\/)?sound\/128_[\w-]+\.mp3$/i.test(url)) url = &#x27;sound/128_mcg.mp3&#x27;;
     const candidates = orderedHttpCandidates(url, method);
@@ -964,14 +999,19 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
   XMLHttpRequest.prototype.send = function (...args) {
     const state = xhrState.get(this);
+    const maps = state?.candidates[0]?.maps;
+    if (maps &amp;&amp; state.rest[0] !== false) {
+      if (!this.timeout) this.timeout = 15000;
+      waitForMaps(this);
+    }
     if (proxiedXhr.has(this)) {
       try { this.withCredentials = state?.credentials === &#x27;include&#x27;; } catch {}
     }
     if (state &amp;&amp; state.candidates.length &gt; 1) {
       const pendingRetry = () =&gt; xhrState.get(this) === state &amp;&amp; state.attempt + 1 &lt; state.candidates.length;
-      const failedHandshake = () =&gt; state.candidates[state.attempt].handshake &amp;&amp; gatewayError(this.status);
+      const retryable = () =&gt; (maps || state.candidates[state.attempt].handshake) &amp;&amp; gatewayError(this.status);
       this.addEventListener(&#x27;readystatechange&#x27;, event =&gt; {
-        if (this.readyState === 4 &amp;&amp; pendingRetry() &amp;&amp; (this.status === 0 || failedHandshake())) event.stopImmediatePropagation();
+        if (this.readyState === 4 &amp;&amp; pendingRetry() &amp;&amp; (this.status === 0 || retryable())) event.stopImmediatePropagation();
       }, true);
       const retry = event =&gt; {
         event.stopImmediatePropagation();
@@ -982,16 +1022,18 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
         try { this.withCredentials = state.credentials === &#x27;include&#x27;; } catch {}
         xhrSend.apply(this, args);
       };
-      this.addEventListener(&#x27;error&#x27;, event =&gt; {
+      const onFailure = event =&gt; {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
         else if (!state.regionFailed) proxiesFailed();
-      }, true);
+      };
+      this.addEventListener(&#x27;error&#x27;, onFailure, true);
+      if (maps) this.addEventListener(&#x27;timeout&#x27;, onFailure, true);
       this.addEventListener(&#x27;load&#x27;, event =&gt; {
-        if (pendingRetry() &amp;&amp; failedHandshake()) {
-          state.regionFailed = true;
-          retry(event);
-        }
+        if (xhrState.get(this) !== state || !retryable()) return;
+        if (!maps) state.regionFailed = true;
+        if (pendingRetry()) retry(event);
+        else if (maps) proxiesFailed();
       }, true);
     }
     if (state &amp;&amp; state.candidates.length) {
