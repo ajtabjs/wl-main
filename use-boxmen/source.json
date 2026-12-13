@@ -1,0 +1,5 @@
+{
+  "original_sha256": "e5dfa05dff8aa1ddbd9826f4284f1a71f50c9391c1aff50313e94d46af1392f8",
+  "patched_sha256": "e27c81316e59f596631e4f42297433454f54a2f84ccc9a06e3f04e6725f88957",
+  "patch": "scripts/frame_2/DoAction.as"
+}
