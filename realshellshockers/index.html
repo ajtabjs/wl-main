@@ -986,10 +986,10 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
 <meta name="theme-color" content="#0B93BD" />
 <meta name="background-color" content="#0B93BD" />
 
-<link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="icon" href="https://shellshock-proxy.caselandon30.workers.dev/__proxy?url=https%3A%2F%2Fshellshock.io%2Ffavicon.ico" type="image/x-icon">
 <!-- Opaque, for an iPhone's home screen (which puts a transparent icon on black) -->
-<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180" />
-<link rel="icon" href="favicon512.png" sizes="512x512" />
+<link rel="apple-touch-icon" href="https://shellshock-proxy.caselandon30.workers.dev/__proxy?url=https%3A%2F%2Fshellshock.io%2Fapple-touch-icon.png" sizes="180x180" />
+<link rel="icon" href="https://shellshock-proxy.caselandon30.workers.dev/__proxy?url=https%3A%2F%2Fshellshock.io%2Ffavicon512.png" sizes="512x512" />
 
 <meta property="og:url" content="https://www.shellshock.io" />
 <meta property="og:type" content="website" />
@@ -1591,6 +1591,11 @@ function logCallStack() {
 }
 
 function getRequest (url, callback) {
+    if (/^data\/(shellNews|shellYouTube|twitchStreams)\.json(?:\?|$)/.test(url)) {
+        return fetch(url).then(async response => response.ok
+            ? [null, await response.text()]
+            : [response.status, null]).then(args => callback(...args), () => callback(0, null));
+    }
 	if (url.startsWith('./')) url = url.slice(2);
 	url = dynamicContentPrefix + url;
 
