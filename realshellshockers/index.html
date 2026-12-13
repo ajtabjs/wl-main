@@ -1,0 +1,1601 @@
+
+
+<!DOCTYPE html>
+<html lang="en" xml:lang="en" xmlns="http://www.w3.org/1999/xhtml">
+	<body>
+		<!-- charset and viewport first: before the loading bar shows (inc-meta.php) -->
+<meta charset="UTF-8" />
+<meta name="viewport" content="minimal-ui, user-scalable=no, initial-scale=1, maximum-scale=1, width=device-width" />
+<meta name="facebook-domain-verification" content="6lfua33vx0abiv1asnt9p13aac29xy" /><script>
+    var dynamicContentRoot = '';
+    var dynamicContentPrefix = '';
+    var gtmOptions = {
+        cookie_flags: 'secure;samesite=none'
+    };
+    let pokiActive = false;
+    let crazyGamesActive = false;
+    let thirdPartyAdblocker = false;
+    let testCrazy = false;
+    let crazyGamesHouseAdCheck = null;
+</script>
+<script>const TURNSTILE_SITEKEY = "0x4AAAAAAFyfMtSl6_C4B-Kl";</script>
+<style>
+    /* LoadBar (below): a pill that fills from the left. */
+    .load-bar-clip {
+        position: relative;
+        height: 100%;
+        border-radius: 2em;
+        overflow: hidden;
+    }
+    .load-bar-fill {
+        position: relative;
+        height: 100%;
+        border-radius: 2em;
+        background: orange;
+        overflow: hidden;
+        transform: translateX(-100%);
+        will-change: transform;
+    }
+    /* A light running along it, so it's plainly at work while it moves slowly. */
+    .load-bar-fill::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 35%;
+        height: 100%;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0));
+        transform: translateX(-100%);
+        animation: load-bar-shine 1.6s linear infinite;
+    }
+    @keyframes load-bar-shine {
+        to { transform: translateX(290%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .load-bar-fill::after { display: none; }
+    }
+</style>
+<script>
+    let HouseAds;
+    var shellLogo = 'img/logo.svg';
+
+    async function getAds() {
+        const response = await fetch(dynamicContentPrefix + 'data/housePromo.json?' + Date.now());
+        HouseAds = await response.json();
+        if (HouseAds.shellLogo !== undefined && HouseAds.shellLogo.length > 0) {
+            const useLogo = HouseAds.shellLogo.filter(logo => logo.active);
+            if (useLogo.length > 0) {
+                shellLogo = dynamicContentPrefix + 'data/img/art/' + useLogo[0].id + useLogo[0].imageExt;
+            }
+        }
+    }
+
+	const ThrityThreeAcrossObserver = new MutationObserver(mutations => {
+
+	for (const mutation of mutations) {
+		for (const node of mutation.addedNodes) {
+		if (!(node instanceof Element)) continue;
+
+		const overlay = node.matches('.ttx-lb')
+			? node
+			: node.querySelector?.('.ttx-lb');
+
+		if (overlay) {
+			console.warn('Removed AIP/33Across overlay:', new Date().toISOString(), overlay);
+			overlay.remove();
+		}
+		}
+	}
+	});
+
+	ThrityThreeAcrossObserver.observe(document.body, {
+	childList: true,
+	subtree: true
+	});
+
+    getAds();
+
+    // A loading bar that shows what's done and keeps moving while anything is under way, without
+    // reaching the end before it's there. A plan names the steps, each with its share of the bar
+    // and the time it's expected to take. While steps are under way the bar crawls toward the end
+    // of their shares, ever slower, and never gets there; downloads that know their size move it
+    // for real. It moves by a transform animation, which the compositor runs even while the page's
+    // thread is busy (the scripts' first run, Vue's mount, the ad scripts), so it doesn't freeze when
+    // the page does. Used by Loader below and by Play's loading bar (home/components/home/progress-bar.js).
+    class LoadBar {
+        constructor(track) {
+            const clip = document.createElement('div');
+            clip.className = 'load-bar-clip';
+            const fill = document.createElement('div');
+            fill.className = 'load-bar-fill';
+            clip.appendChild(fill);
+            track.appendChild(clip);
+            this.fill = fill;
+            this.anim = null;
+            // name -> { weight, ms, f (0..1 done), on (started) }
+            this.steps = new Map();
+            this.finished = true;
+            // Where the bar is: [time, position] points it moves through, straight between them.
+            this.curve = [[0, 0]];
+            // When the steps under way last changed, and how long they're expected to take.
+            this.since = 0;
+            this.tau = 1000;
+            this.place(0);
+        }
+
+        /** steps: { name: [share, expected ms] }. From empty. */
+        plan(steps) {
+            this.steps.clear();
+            for (const name in steps) {
+                this.steps.set(name, { weight: steps[name][0], ms: steps[name][1], f: 0, on: false });
+            }
+            this.finished = false;
+            this.place(0);
+        }
+
+        /** Forgets the plan; the bar stays where it is (it may be fading out). */
+        reset() {
+            this.steps.clear();
+            this.finished = true;
+        }
+
+        isStarted(name) {
+            const s = this.steps.get(name);
+            return !!s && s.on;
+        }
+
+        isDone(name) {
+            const s = this.steps.get(name);
+            return !!s && s.f >= 1;
+        }
+
+        start(name) {
+            const s = this.steps.get(name);
+            if (!s || s.on || this.finished) return;
+            s.on = true;
+            this.update(true);
+        }
+
+        /** f of the step is done (a download's bytes). */
+        progress(name, f) {
+            const s = this.steps.get(name);
+            if (!s || this.finished || !(f > s.f)) return;
+            const started = !s.on;
+            s.on = true;
+            s.f = Math.min(f, 1);
+            this.update(started || s.f >= 1);
+        }
+
+        done(name) {
+            this.progress(name, 1);
+        }
+
+        /** Everything's done: full in ms. */
+        finish(ms) {
+            if (this.finished && !this.steps.size) return;
+            this.finished = true;
+            this.run([[0, this.position(performance.now())], [Math.max(ms, 0), 1]]);
+        }
+
+        update(changed) {
+            if (this.finished) return;
+            const now = performance.now();
+            let total = 0, real = 0, ahead = 0, ms = 0;
+            for (const s of this.steps.values()) {
+                total += s.weight;
+                real += s.weight * s.f;
+                if (s.on && s.f < 1) {
+                    ahead += s.weight * (1 - s.f);
+                    ms = Math.max(ms, s.ms);
+                }
+            }
+            if (!total) return;
+            real /= total;
+            const ceiling = Math.min(real + ahead / total, LoadBar.MOST);
+            // A step began or ended: the crawl starts again, at its first pace, toward the new end.
+            if (changed) {
+                this.since = now;
+                this.tau = Math.max(ms, 300);
+            }
+            const at = this.position(now);
+            // Bytes behind the crawl: it goes on as it was.
+            if (!changed && real <= at + 0.001) return;
+            const points = [[0, at]];
+            let t = 0;
+            let from = at;
+            if (real > at + 0.001) {
+                t = LoadBar.CATCH_UP_MS;
+                from = real;
+                points.push([t, from]);
+            }
+            // The crawl: what's left to the end shrinks as (1 + age / tau) ^ -1.5.
+            const gap = ceiling - from;
+            if (gap > 0.0005) {
+                const a = 1 + (now + t - this.since) / this.tau;
+                for (let i = 1; i <= 60; i++) {
+                    const q = Math.pow(1.12, i);
+                    const left = gap * Math.pow(q, -1.5);
+                    points.push([t + a * (q - 1) * this.tau, ceiling - left]);
+                    if (left < 0.0005) break;
+                }
+            }
+            this.run(points);
+        }
+
+        /** Where the bar is drawn at time now (0..1). */
+        position(now) {
+            const c = this.curve;
+            if (now <= c[0][0]) return c[0][1];
+            for (let i = 1; i < c.length; i++) {
+                if (now < c[i][0]) {
+                    const [t0, p0] = c[i - 1];
+                    const [t1, p1] = c[i];
+                    return p0 + (p1 - p0) * (now - t0) / (t1 - t0);
+                }
+            }
+            return c[c.length - 1][1];
+        }
+
+        /** points: [ms from now, position], the first at 0. */
+        run(points) {
+            const now = performance.now();
+            const end = points[points.length - 1][0];
+            const last = points[points.length - 1][1];
+            const old = this.anim;
+            this.anim = null;
+            // Where it stays when the animation ends.
+            this.fill.style.transform = LoadBar.transform(last);
+            if (end > 0 && this.fill.animate) {
+                // In pixels: older Chrome (the Chromebooks' 103) runs a translate on the compositor only if
+                // it doesn't depend on the box's size. No width yet (hidden): a percentage it is.
+                const w = this.fill.offsetWidth;
+                const at = p => w ? `translateX(${((p - 1) * w).toFixed(2)}px)` : LoadBar.transform(p);
+                this.anim = this.fill.animate(points.map(([t, p]) => ({ offset: t / end, transform: at(p) })),
+                    { duration: end, easing: 'linear' });
+            }
+            if (old) old.cancel();
+            this.curve = this.anim ? points.map(([t, p]) => [now + t, p]) : [[now, last]];
+        }
+
+        /** Drawn at p at once (and where an animation leaves it). */
+        place(p) {
+            if (this.anim) {
+                this.anim.cancel();
+                this.anim = null;
+            }
+            this.curve = [[performance.now(), p]];
+            this.fill.style.transform = LoadBar.transform(p);
+        }
+
+        static transform(p) {
+            return `translateX(${((p - 1) * 100).toFixed(3)}%)`;
+        }
+    }
+
+    // How near the end a crawl may get, and how long the bar takes to catch up with real progress.
+    LoadBar.MOST = 0.995;
+    LoadBar.CATCH_UP_MS = 300;
+
+    window.LoadBar = LoadBar;
+
+    // The loading screen before the menus. Each step is [share of the bar, expected ms]; the page
+    // script starts and ends them (gameApp.js startShellShockers onward). A step not in this list is
+    // ignored, as are calls after the loading screen is gone.
+    class Loader {
+        static show() {
+            let container = document.createElement('div');
+            container.id = 'progress-container';
+            container.style = `
+			position: fixed;
+			top: 0;
+			left: 0;
+			height: 100vh;
+			width: 100vw;
+			z-index: 2000;
+			background-image: var(--ss-lightoverlay);
+		`;
+
+            const progressWrapper = document.createElement('div');
+            progressWrapper.id = 'progress-wrapper';
+            progressWrapper.className = 'load_screen align-items-center';
+            progressWrapper.style = `
+			position: absolute;
+			left: 50%;
+			top: -6em;
+			transform: translateX(-50%);
+			background-image: none;
+		`;
+
+            const blueWizLogo = document.createElement('img');
+
+            if (this.blueWizSrcAlt) {
+                blueWizLogo.src = this.blueWizSrcAlt;
+            } else {
+                blueWizLogo.src = 'img/blueWizard_logo.webp';
+            }
+
+            blueWizLogo.style = `
+			width: 16em;
+			display: block;
+			margin: 5em auto 0;
+			z-index: 2000;
+			position: absolute;
+			left: 50%;
+			bottom: 8em;
+			transform: translateX(-50%);
+		`;
+
+            this.logo = document.createElement('img');
+            this.logo.src = shellLogo;
+            this.logo.style = 'height: 16em';
+            this.logo.id = 'logo-svg';
+
+            const progressOuter = document.createElement('div');
+            progressOuter.id = 'progress-outer';
+            progressOuter.style = `
+			position: relative;
+			background: #643219;
+			border-radius: 2em;
+			height: 3.3em;
+			width: 24em;
+			margin-top: 2em;
+		`;
+
+            let progress = document.createElement('div');
+            progress.style = `
+			width: 23em;
+			height: 2.2em;
+			background: white;
+			padding: 0.5em;
+			border-radius: 2em;
+			margin: .3em .5em 0;
+		`;
+
+            progressWrapper.appendChild(this.logo);
+            progressOuter.appendChild(progress);
+            progressWrapper.appendChild(progressOuter);
+
+            container.appendChild(progressWrapper);
+            container.appendChild(blueWizLogo);
+
+            Loader.container = container;
+            Loader.bar = new LoadBar(progress);
+            Loader.bar.plan(Loader.steps);
+
+            document.body.appendChild(container);
+            this.isShowing = true;
+        }
+
+        static hide() {
+            if (!Loader.container || Loader.hiding) return;
+            Loader.hiding = true;
+            // Full while it fades, and the menus under it take clicks at once.
+            Loader.bar.finish(300);
+            const style = Loader.container.style;
+            style.transition = 'opacity 0.5s';
+            style.opacity = 0;
+            style.pointerEvents = 'none';
+            setTimeout(() => {
+                Loader.container.remove();
+                this.isShowing = false;
+            }, 500);
+        }
+
+        static start(step) {
+            if (Loader.bar) Loader.bar.start(step);
+        }
+
+        static done(step) {
+            if (Loader.bar) Loader.bar.done(step);
+        }
+
+        // Downloads, which move their step as their bytes come in (to 95%: what's done with them
+        // afterwards is the rest). progress() and finish() take the id addTask() returns.
+        static addTask(step) {
+            let id = Loader.tasks.length;
+            Loader.tasks.push({ step: step, f: 0 });
+            Loader.start(step);
+            return id;
+        }
+
+        static progress(id, value, total) {
+            const task = Loader.tasks[id];
+            // No total (a compressed response says no size): the step crawls instead.
+            if (task && total > 0) {
+                task.f = Math.min(value / total, 1);
+                Loader.taskMoved(task.step);
+            }
+            return id;
+        }
+
+        static finish(id) {
+            const task = Loader.tasks[id];
+            if (task) {
+                task.f = 1;
+                Loader.taskMoved(task.step);
+            }
+        }
+
+        static taskMoved(step) {
+            if (!Loader.bar) return;
+            let n = 0, f = 0;
+            for (const t of Loader.tasks) {
+                if (t.step === step) {
+                    n++;
+                    f += t.f;
+                }
+            }
+            if (n) Loader.bar.progress(step, f / n * 0.95);
+        }
+
+        // A script, downloaded and run: its step is done once it has run.
+        // A script by its URL, not fetched and run as text: the browser compiles it while it
+        // downloads and keeps the compiled code for the next visit, neither of which it does for
+        // text. (The text's byte progress never counted on the live site anyway: it's gzipped,
+        // with no Content-Length; the step's bar moves on its expected time.) Run in the order
+        // they come in, as before.
+        static loadJS(path, callback, step) {
+            let id = Loader.addTask(step);
+            let script = document.createElement('script');
+            script.src = path;
+            script.onload = () => {
+                Loader.finish(id);
+                Loader.done(step);
+                if (callback) callback();
+            };
+            script.onerror = () => console.log(`Error loading ${path}`);
+            // The header runs this: there may be no body yet.
+            (document.head || document.documentElement).appendChild(script);
+        }
+    }
+
+    Loader.steps = {
+        // shellshock.js and screenShot.js, downloaded and run (inc-shellshockers-js.php)
+        script: [30, 3000],
+        shot: [3, 1500],
+        // Firebase's sign-in, then the account from the services (ready_auth)
+        signIn: [8, 1500],
+        account: [7, 1500],
+        // The language file and Vue's mount, up to continueStartup
+        menus: [6, 1200],
+        // The sound sprite: downloaded (bawk.mjs), then decoded
+        sounds: [22, 3000],
+        // The paper doll: the wasm and its models, in the Rust engine
+        doll: [14, 2500],
+        // A region's ping answered (ready_ping)
+        ping: [5, 1500],
+        // afterGameReady's checks before the menus show
+        ready: [5, 1000],
+    };
+    Loader.tasks = [];
+    Loader.bar = null;
+    Loader.container = null;
+    Loader.hiding = false;
+    Loader.isShowing = false;
+    Loader.blueWizSrcAlt = '';
+
+    window.Loader = Loader;
+
+    function openFirebaseDb() {
+        return new Promise((resolve, reject) => {
+            let req = window.indexedDB.open('firebaseLocalStorageDb');
+            req.onsuccess = () => {
+                let db = req.result;
+                let transaction = db.transaction(['firebaseLocalStorage'], 'readwrite');
+                let store = transaction.objectStore('firebaseLocalStorage');
+                resolve({
+                    db,
+                    store
+                });
+            }
+            req.onerror = err => reject(err);
+            req.onupgradeneeded = () => {
+                let db = req.result;
+                let store = db.createObjectStore('firebaseLocalStorage', {
+                    keyPath: 'fbase_key'
+                });
+                resolve({
+                    db,
+                    store
+                });
+            }
+        });
+    }
+
+    var redirectIframe
+
+    function postStorageAndRedirect(iframe, storage, firebaseDb) {
+        iframe.contentWindow.postMessage({
+            storage,
+            firebaseDb
+        }, '*');
+        window.location = 'https://shellshock.io' + window.location.search + window.location.hash;
+    }
+
+    // Loader.blueWizSrcAlt = 'img/blueWizard_logo_borg.webp';
+    Loader.show();
+</script>
+<title>Shell Shockers 🍳 Also at shellgame.me</title>
+<meta name="Description" content="Blocked? Try shellgame.me | The OFFICIAL home of Shell Shockers, the world’s best egg-based shooter! It’s like your favorite FPS battlefield game… with eggs.">
+<meta name="Keywords" content="Games, Free games, online, multiplayer, io games, shell shockers, web game, shooter, fps, bullets, egg game, egg shooter, unblocked games">
+<meta name="author" content="Blue Wizard Digital">
+
+<meta name="theme-color" content="#0B93BD" />
+<meta name="background-color" content="#0B93BD" />
+
+<link rel="icon" href="favicon.ico" type="image/x-icon">
+<!-- Opaque, for an iPhone's home screen (which puts a transparent icon on black) -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180" />
+<link rel="icon" href="favicon512.png" sizes="512x512" />
+
+<meta property="og:url" content="https://www.shellshock.io" />
+<meta property="og:type" content="website" />
+<meta property="og:image:width" content="1000" />
+<meta property="og:image:height" content="500" />
+<meta property="og:image" content="https://www.shellshock.io/img/previewImage_shellShockers.webp" />
+<meta name="image" property="og:image" content="https://www.shellshock.io/img/previewImage_shellShockers.webp" />
+<meta property="og:title" content="Shell Shockers | by Blue Wizard Digital" />
+<meta property="og:description" content="Blocked? Try shellgame.me | The OFFICIAL home of Shell Shockers, the world’s best egg-based shooter! It’s like your favorite FPS battlefield game… with eggs." />
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@bluewizardgames">
+<meta name="twitter:creator" content="@bluewizardgames">
+<meta name="twitter:title" content="Shell Shockers | by Blue Wizard Digital">
+<meta name="twitter:description" content="Blocked? Try shellgame.me | The OFFICIAL home of Shell Shockers, the world’s best egg-based shooter! It’s like your favorite FPS battlefield game… with eggs.">
+<meta name="twitter:image" content="https://www.shellshock.io/img/previewImage_shellShockers.webp">
+
+<script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Shell Shockers",
+        "description": "Shell Shockers is a browser-based first-person shooter game
+        where players control armed eggs in multiplayer battles.
+        ",
+        "url": "https://shellshock.io/",
+        "image": "https://shellshock.io/img/logo.svg",
+        "applicationCategory": "Game",
+        "applicationSubCategory": "FirstPersonShooter",
+        "operatingSystem": "ChromeOS, Windows, MACOS, Linux",
+        "genre": "Action, Shooter",
+        "publisher": {
+            "@type": "Organization",
+            "name": "Blue Wizard Digital",
+            "url": "https://bluewizard.com/"
+        }
+    }
+</script><!-- Crazy Games -->
+<script>
+    // we need a getter and setter for the vue instance
+    const getCrazyGamesActive = {
+        _value: '',
+        set value(newValue) {
+            this._value = newValue;
+            crazyGamesActive = newValue;
+            triggerCheck(newValue);
+        },
+        get value() {
+            return this._value;
+        }
+    };
+
+    function triggerCheck(value) {
+        if (crazyGamesHouseAdCheck) {
+            crazyGamesHouseAdCheck.isCrazyGames = value;
+        }
+    }
+
+    class CrazyGames {
+        constructor() {
+            this.initialized = false;
+            this.crazysdk = null;
+            this.thirdPartyAdblocker = false;
+            this.user = null;
+            this.game = null;
+            this.currentUser = null;
+            this.cgUserAccountAvailable = false;
+            this.instantMultiplayerSet = false;
+        }
+
+        async init() {
+            if (!window.CrazyGames || !window.CrazyGames.SDK) {
+                console.log("CrazyGames SDK not available");
+                return;
+            }
+
+            try {
+                await window.CrazyGames.SDK.init();
+                this.crazysdk = window.CrazyGames.SDK;
+                this.thirdPartyAdblocker = await this.crazysdk.ad.hasAdblock();
+                this.initialized = true;
+                this.game = this.crazysdk.game;
+                this.user = this.crazysdk.user;
+                crazyGamesActive = true;
+                getCrazyGamesActive.value = true;
+                // Add user authentication check on init
+                await this.checkUserAuth();
+                console.log("CrazyGames SDK initialized successfully.");
+            } catch (error) {
+                console.error("Failed to initialize CrazyGames SDK:", error);
+            }
+        }
+        async performAction(action, ...args) {
+            if (!this.initialized) {
+                return;
+            }
+
+            try {
+                const result = action.call(this, ...args);
+                if (result instanceof Promise) {
+                    await result;
+                }
+            } catch (error) {
+                console.error("Error performing action:", error);
+            }
+        }
+
+        inviteLink(invite) {
+            if (!this.initialized) {
+                return;
+            }
+
+            return this.crazysdk.game.inviteLink(invite);
+
+        }
+
+        async requestBanner(banner) {
+            try {
+                await this.performAction(() => this.crazysdk.banner.requestBanner(banner));
+            } catch (error) {
+                console.error("Error requesting banner:", error);
+            }
+        }
+
+        async requestResponsiveBanner(banner) {
+            try {
+                await this.performAction(() => this.crazysdk.banner.requestResponsiveBanner(banner));
+            } catch (error) {
+                console.error("Error requesting responsive banner:", error);
+            }
+        }
+
+        clearAllBanners() {
+            this.performAction(() => this.crazysdk.banner.clearAllBanners());
+        }
+
+        // Rooms replace the deprecated showInviteButton/hideInviteButton.
+        // CG requires them by 31 Dec 2026 - see crazygames.md.
+        updateRoom(room) {
+            this.performAction(() => this.crazysdk.game.updateRoom(room));
+        }
+
+        leftRoom() {
+            this.performAction(() => this.crazysdk.game.leftRoom());
+        }
+
+        addJoinRoomListener(listener) {
+            this.performAction(() => this.crazysdk.game.addJoinRoomListener(listener));
+        }
+
+        // Null unless the page was opened from an invite or a friend's Join.
+        inviteParams() {
+            return this.initialized ? this.crazysdk.game.inviteParams : null;
+        }
+
+        requestAd(type, callbacks) {
+            this.performAction(() => this.crazysdk.ad.requestAd(type, callbacks));
+        }
+
+        gameplayStop() {
+            this.performAction(() => this.crazysdk.game.gameplayStop());
+        }
+
+        gameplayStart() {
+            this.performAction(() => this.crazysdk.game.gameplayStart());
+        }
+
+        adBlocker() {
+            return this.initialized ? this.thirdPartyAdblocker : undefined;
+        }
+        async checkUserAuth() {
+            // need different return states for different cases
+            if (!this.initialized) return {
+                status: 'not_initialized'
+            };
+
+            try {
+                this.currentUser = await this.crazysdk.user.getUser();
+                this.cgUserAccountAvailable = this.isUserAccountAvailable();
+                return {
+                    status: 'success',
+                    user: this.currentUser
+                };
+            } catch (error) {
+                console.error("Error checking user auth:", error);
+                return {
+                    status: 'error',
+                    error: error
+                };
+            }
+        }
+
+        isUserAccountAvailable() {
+            return this.initialized ? this.crazysdk.user.isUserAccountAvailable : false;
+        }
+
+        async showAuthPrompt() {
+            if (!this.initialized) return null;
+
+            try {
+                const user = await this.crazysdk.user.showAuthPrompt();
+                this.currentUser = user;
+                return user;
+            } catch (error) {
+                console.error("Auth prompt error:", error);
+                throw error;
+            }
+        }
+
+        async getUserToken() {
+            if (!this.initialized) return null;
+
+            try {
+                return await this.crazysdk.user.getUserToken();
+            } catch (error) {
+                console.error("Error getting user token:", error);
+
+                throw error;
+            }
+        }
+
+        async showAccountLinkPrompt() {
+            if (!this.initialized) return null;
+
+            try {
+                return await this.crazysdk.user.showAccountLinkPrompt();
+            } catch (error) {
+                console.error("Account link prompt error:", error);
+                throw error;
+            }
+        }
+
+        addAuthListener(callback) {
+            if (this.initialized) {
+                this.crazysdk.user.addAuthListener(callback);
+            }
+        }
+
+        removeAuthListener(callback) {
+            if (this.initialized) {
+                this.crazysdk.user.removeAuthListener(callback);
+            }
+        }
+
+        getCurrentUser() {
+            return this.currentUser;
+        }
+    }
+</script>
+<style>
+    .hide-on-crazy-games {
+        display: none;
+    }
+</style><!-- Styles & Fonts -->
+<link href="fonts/fonts.css?1796323594" rel="stylesheet">
+<link rel="stylesheet" href="fonts/fontawesome/css/all.min.css?1796323594">
+<link rel="stylesheet" href="styles/style.min.css?1796924565"><script>
+function storageFactory(getStorage) {
+
+	const inMemoryStorage = {};
+	// Whether the storage works, tried once (it was tried with a write and a remove on every call).
+	// A write that fails later (the quota full) is kept in memory instead, as an unusable storage's are.
+	let supported = null;
+
+	function isSupported() {
+		if (supported === null) {
+			try {
+				var testKey = "__some_random_key_you_are_not_going_to_use__";
+				getStorage().setItem(testKey, testKey);
+				getStorage().removeItem(testKey);
+				supported = true;
+			} catch (e) {
+				supported = false;
+			}
+		}
+		return supported;
+	}
+
+	function clear() {
+		if (isSupported()) {
+			getStorage().clear();
+		}
+		for (const k of Object.keys(inMemoryStorage)) delete inMemoryStorage[k];
+	}
+
+	function getItem(name) {
+		if (isSupported() && !inMemoryStorage.hasOwnProperty(name)) {
+			return getStorage().getItem(name);
+		}
+
+		if (inMemoryStorage.hasOwnProperty(name)) {
+			return inMemoryStorage[name];
+		}
+
+		return null;
+	}
+
+	function key(index) {
+		if (isSupported()) {
+			return getStorage().key(index);
+		} else {
+			return Object.keys(inMemoryStorage)[index] || null;
+		}
+	}
+
+	function removeItem(name) {
+		if (isSupported()) {
+			getStorage().removeItem(name);
+		}
+		delete inMemoryStorage[name];
+	}
+
+	function setItem(name, value) {
+		if (isSupported()) {
+			try {
+				getStorage().setItem(name, value);
+				delete inMemoryStorage[name];
+				return;
+			} catch (e) {
+				// Full: kept here for this page, as below.
+			}
+		}
+		inMemoryStorage[name] = String(value);
+	}
+
+	function length() {
+		if (isSupported()) {
+			return getStorage().length;
+		} else {
+			return Object.keys(inMemoryStorage).length;
+		}
+	}
+
+	return {
+		getItem: getItem,
+		setItem: setItem,
+		removeItem: removeItem,
+		clear: clear,
+		key: key,
+
+		get length() {
+			return length();
+		}
+
+	};
+	}
+
+	const localStore = storageFactory(() => localStorage);
+	const sessionStore = storageFactory(() => sessionStorage);
+</script><style>
+.eggIcon {
+	display: inline-block;
+	color: #444444;
+	width: .8em;
+	height: .8em;
+	fill: currentColor;
+}
+</style>
+						
+
+<style>
+.eggIconLocked {
+	display: inline-block;
+	color: #444444;
+	width: .8em;
+	height: .8em;
+	fill: currentColor;
+}
+</style>
+							
+<svg style="position: absolute; width: 0; height: 0; overflow: hidden" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<defs>
+		<symbol id="icon-egg-locked" viewBox="0 0 14.59 18.12">
+<g>
+	<path class="st0" d="M7.3,5.4c-0.6,0-1.1,0.5-1.1,1.1v1.3h2.2V6.5C8.4,5.9,7.9,5.4,7.3,5.4z"/>
+	<path class="st0" d="M7.5,0.1c-4,0-7.4,6.7-7.4,10.7S3.4,18,7.3,18c3.9,0,7.2-3.2,7.2-7.2S11.5,0.1,7.5,0.1z M11.3,12.5
+		c0,0.9-0.7,1.6-1.6,1.6H4.8c-0.9,0-1.6-0.7-1.6-1.6V7.8h1.5V6.5C4.8,5.1,5.9,4,7.3,4c1.4,0,2.5,1.1,2.5,2.5v1.3h1.5V12.5z"/>
+</g>
+		</symbol>
+	</defs>
+</svg><!-- ParsedURL -->
+<script>
+    var parsedUrl = (function parseUrl () {
+        var url = {};
+        var loc = window.location;
+        url.root = loc.origin + loc.pathname;
+        var query = loc.search.substring(1).split('&');
+        url.query = {};
+        for (let i = 0; i < query.length; i++)  {
+            var arr = query[i].split('=');
+            if (arr[0]) {
+                if (arr[1] === undefined) {
+                    arr[1] = true;
+                } else if (!isNaN(arr[1])) {
+                    arr[1] = parseFloat(arr[1]);
+                }
+                url.query[arr[0]] = arr[1];
+            }
+        }
+        url.hash = loc.hash.substring(1);
+
+        var host = loc.host.split('.');
+
+        url.dom = host[0];
+        url.top = host[1];
+
+        if (url.hash.length == 0) url.hash = undefined;
+        return url;
+    })();
+</script>
+<!-- third party globals -->
+<!-- Crazy Games -->
+<!-- European Union detection -->
+<script>isFromEU = 0 ? true : false</script>
+<!-- AdInPlay -->
+<meta name="viewport" content="minimal-ui, user-scalable=no, initial-scale=1, maximum-scale=1, width=device-width" />
+<script>
+    var aiptag = aiptag || {};
+    aiptag.cmd = aiptag.cmd || [];
+    aiptag.cmd.display = aiptag.cmd.display || [];
+    aiptag.cmd.player = aiptag.cmd.player || [];
+</script>
+
+        <script async src="//api.adinplay.com/libs/aiptag/pub/SSK/shellshock.io/tag.min.js"></script><!-- GTM -->
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-79NWRZXYCB"></script><script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-79NWRZXYCB', gtmOptions);
+</script>
+
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-K5MSJHJ');</script>
+<!-- End Google Tag Manager --><!-- In house ads -->
+<script>
+    window.googletag = window.googletag || {cmd: []};
+    let inHouseSlot;
+    const slots = [];
+
+    const dpfNetwork = /21743024831/,
+        inHouseAdSlot = 'ShellShockers_LoadingScreen_HouseAds'
+        inHouseAdSize = [[468, 60], [970, 90], [970, 250], [728, 90]],
+        inHouseAdDiv = 'ShellShockers_LoadingScreen_HouseAds',
+        adSlots = [];
+
+    // Helper to setup slots and add to slot array
+    const adDefineSlot = (slot, sizes, id) => {
+        return adSlots.push([{slot, sizes, id}]);
+    };
+
+    // Defining the slots for the the array
+    const loadingScreeningAd = adDefineSlot(inHouseAdSlot, inHouseAdSize, inHouseAdDiv);
+
+    // Helper to add slots to google service
+    function addServiceToSlot() {
+        slots.forEach(slot => {
+            slot.addService(googletag.pubads());
+        });
+    }
+
+    // Get all the slots, add to google ad defineSlot method
+    function getAllDefinedSlots(allSlots) {
+        let definedSlots = [];
+        allSlots.forEach(adSlot => {
+            for (var i = 0, len = adSlot.length; i < len; i++) {
+                slots.push(googletag.defineSlot(dpfNetwork + adSlot[i].slot, adSlot[i].sizes, adSlot[i].id));
+            }
+        })
+        return addServiceToSlot(slots);
+    }
+
+    const gtagInHouseLoadingBannerIntialLoad = () => {
+        if (typeof hasPoki !== 'undefined') {
+            console.log('haspoki', typeof(hasPoki));
+            return; 
+        }
+        googletag.cmd.push(function() {
+            getAllDefinedSlots(adSlots);
+            googletag.pubads().disableInitialLoad();
+            googletag.enableServices();
+        });
+    };
+
+    gtagInHouseLoadingBannerIntialLoad();
+
+    const adRenderedEvent = () => {
+        return googletag.pubads().addEventListener('slotRenderEnded', (event) => {
+            vueApp.disaplyAdEventObject(event);
+        });
+    };
+
+    const gtagInHouseLoadingBanner = () => {
+        googletag.cmd.push(function() {
+            googletag.pubads().refresh([slots[0]]);
+            adRenderedEvent();
+        });
+    };
+
+    const destroyInhouseAdForPaid = () => {
+        googletag.destroySlots([slots[0]]);
+    };
+
+</script><!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/9.17.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.17.2/firebase-auth-compat.js"></script>
+
+<script src="https://www.gstatic.com/firebasejs/ui/6.0.2/firebase-ui-auth.js"></script>
+<link type="text/css" rel="stylesheet" href="https://www.gstatic.com/firebasejs/ui/6.0.2/firebase-ui-auth.css" />
+<!-- progressive web app -->
+<!-- The game as an app on a phone's home screen (src/client/installApp.js offers it): full screen,
+     held sideways. The installed app starts at the manifest's start_url, which keeps the ads (the old
+     ?utm_source=homescreen, which inc_adinplay.php serves without them, stays as it was for old installs)
+     and, on an iPhone, starts the outside scripts after the page has loaded (inc_app_launch.php).
+     use-credentials: a browser fetches the manifest without the site's login otherwise, so behind
+     one (dev, test, staging) it gets a 401 and the page can't be installed. -->
+<link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shell Shockers">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+
+<script>
+    // Chrome on Android (and Edge, Samsung Internet) offers to install the page as an app with this
+    // event, which can come before the game's code loads. Its own install bar is held back and the
+    // event kept: the menus' install popup (installApp.js) asks at a better time, after a match.
+    window.installAppEvent = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.installAppEvent = e;
+    });
+</script>
+<!-- Music audio tag -->
+<audio id="theAudio" preload="metadata"></audio>
+<!-- VueJS -->
+<script src="./js/vue/vue3.5.41.runtime.global.prod.js"></script><!-- home.js: synchronous so it runs before any inc_vueApp.php PHP <script>
+     block that references an extracted component or calls Vue.component -->
+<script src="js/home.js?1796924577"></script>
+<!-- tools and varibles -->
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2"></script>
+<script>
+	localStore.removeItem('brbTime');
+
+	String.prototype.format = String.prototype.f = function() {
+    var s = this,
+        i = arguments.length;
+
+    while (i--) {
+        s = s.replace(new RegExp('\\{' + i + '\\}', 'gm'), arguments[i]);
+    }
+    return s;
+};
+
+// HTMLCanvasElement.prototype.getContext = function(origFn) {
+// 	return function(type, attribs) {
+// 	  attribs = attribs || {};
+// 	  attribs.preserveDrawingBuffer = true;
+// 	  return origFn.call(this, type, attribs);
+// 	};
+//   }(HTMLCanvasElement.prototype.getContext);
+
+function getKeyByValue (obj, value) {
+	// if (!obj && !value) {
+	// 	return;
+	// }
+	for (var prop in obj) {
+		if (obj.hasOwnProperty(prop)) {
+			if (obj[prop] === value) {
+				return prop;
+			}
+		}
+	}
+}
+
+function objToStr (obj) {
+	var str = JSON.stringify(obj, null, 4).replace(/\\|"/g, '');
+	//str = str.replace(/\\|"/g, '');
+	return str;
+}
+
+function detectChromebook() {
+	return /\bCrOS\b/.test(navigator.userAgent);
+}
+
+function removeChildNodes (name) {
+	var myNode = document.getElementById(name);
+	while (myNode.firstChild) {
+	    myNode.removeChild(myNode.firstChild);
+	}
+}
+
+function logCallStack() {
+	var stack = new Error().stack;
+	console.log(stack);
+}
+
+function getRequest (url, callback) {
+	if (url.startsWith('./')) url = url.slice(2);
+	url = dynamicContentPrefix + url;
+
+	var req = new XMLHttpRequest();
+	if (!req) {
+		return false;
+	}
+
+	if (typeof callback != 'function') callback = function () {};
+	
+	req.onreadystatechange = function(){
+		if(req.readyState == 4) {
+			return req.status === 200 ? 
+				callback(null, req.responseText) : callback(req.status, null);
+		}
+	}
+	req.open("GET", url, true);
+	req.send(null);
+	return req;
+}
+
+function hasValue (a) {
+	return (a !== undefined && a !== null && a !== 0);
+}
+
+Array.prototype.shallowClone = function() {
+	return this.slice(0);
+}
+
+function deepClone (o) {
+	return JSON.parse(JSON.stringify(o));
+}
+
+function isString (value) {
+	return typeof value === 'string' || value instanceof String;
+}
+
+const capitalize = (s) => {
+	if (typeof s !== 'string') return ''
+	return s.charAt(0).toUpperCase() + s.slice(1)
+};
+
+function isHttps() {
+	//return true // TODOJOSH
+    return (document.location.protocol == 'https:');
+}
+
+function elOverlap(el1, el2) {
+	const domRect1 = el1.getBoundingClientRect();
+	const domRect2 = el2.getBoundingClientRect();
+  
+	return !(
+	  domRect1.top > domRect2.bottom ||
+	  domRect1.right < domRect2.left ||
+	  domRect1.bottom < domRect2.top ||
+	  domRect1.left > domRect2.right
+	);
+  }
+
+  function loadJS(FILE_URL, async = true, callback, errorCallback) {
+	let scriptEle = document.createElement("script");
+  
+	scriptEle.setAttribute("src", FILE_URL);
+	scriptEle.setAttribute("type", "text/javascript");
+	scriptEle.setAttribute("async", async);
+  
+	document.body.appendChild(scriptEle);
+  
+	// success event 
+	scriptEle.addEventListener("load", () => {
+		if (callback) callback();
+	  console.log("File loaded")
+	});
+	 // error event
+	scriptEle.addEventListener("error", (ev) => {
+		if (errorCallback) errorCallback();
+	  console.log("Error on loading file", ev);
+	});
+  }
+
+  function debounce(fn, wait){
+	let timer;
+	return function(...args){
+		if(timer) {
+			clearTimeout(timer); // clear any pre-existing timer
+		}
+		const context = this; // get the current context
+		timer = setTimeout(()=>{
+			fn.apply(context, args); // call the function if time expires
+		}, wait);
+   }
+}
+
+
+function formatLargeNumbers(num) {
+	if (num >= 1_000_000_000) {
+	  return (num / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
+	} else if (num >= 1_000_000) {
+	  return (num / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+	} else if (num >= 1_000) {
+	  return (num / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+	} else {
+	  return num.toString();
+	}
+  }	
+function getStoredNumber (name, def) {
+	var num = localStore.getItem(name);
+	if (!num) {
+		return def;
+	}
+	return Number(num);
+}
+
+function getStoredBool (name, def) {
+	var str = localStore.getItem(name);
+	if (!str) {
+		return def;
+	}
+	return str == 'true' ? true : false;
+}
+
+function getStoredString (name, def) {
+	var str = localStore.getItem(name);
+	if (!str) {
+		return def;
+	}
+	return str;
+}
+
+function getStoredObject (name, def) {
+	var str = localStore.getItem(name);
+	if (!str) {
+		return def;
+	}
+	return JSON.parse(str);
+}
+
+function getSetIncrementStoredNum(name, set) {
+	const val = localStore.getItem(name);
+	if (val) {
+		localStore.setItem(name, Number(val) + set);
+	} else {
+		localStore.setItem(name, set);
+	}
+	return Number(localStore.getItem(name));
+}
+	var shellColors = [
+	'#ffffff',
+	'#c4e3e8',
+	'#e2bc8b',
+	'#d48e52',
+	'#cb6d4b',
+	'#8d3213',
+	'#5e260f',
+
+	'#e70a0a',
+	'#aa24ce',
+	//'#f17ff9', // Old Pink
+	'#E0219A', // Barbie Pink
+	'#FFD700',
+	'#33a4ea',
+	'#3e7753',
+	'#59db27',
+	//'#99953a'
+];
+
+var freeColors = shellColors.slice(0, 7);
+var paidColors = shellColors.slice(7, shellColors.length);
+
+	const RESPAWNADUNIT = 'shellshockers_respawn_banner-sh';
+	const RESPAWN2ADUNIT = 'shellshockers_respawn_banner_2-sh';
+	const RESPAWN3ADUNIT = 'shellshockers_respawn_banner_3-sh';
+	const  AIPSUBID = 'shellshock.io';
+
+	var Slot = {
+		Primary: 0,
+		Secondary: 1
+	};
+
+	var EGGCOLOR = {
+		white: 0,
+		skyblue: 1,
+		beige: 2,
+		tan: 3,
+		brown: 4,
+		caramel: 5,
+		chocolate: 6,
+		red: 7,
+		purple: 8,
+		violet: 9,
+		yellow: 10,
+		babyblue: 11,
+		darkgreen: 12,
+		green: 13	
+	}
+
+	// Type matches contents of the item_type table (could be generated from a db query but ... meh)
+	var ItemType = {
+		Hat: 1,
+		Stamp: 2,
+		Primary: 3,
+		Secondary: 4,
+		Grenade: 6,
+		Melee: 7
+	}
+
+	var CharClass = {
+		Soldier: 0,
+		Scrambler: 1,
+		Ranger: 2,
+		Eggsploder: 3,
+		Whipper: 4,
+		Crackshot: 5,
+		TriHard: 6
+	};
+
+	const PurchaseType = {
+		vip: 0,
+		purchase: 1
+	};
+
+	const DmgType = [
+		{ name: 'Eggk47' },
+		{ name: 'Scrambler' },
+		{ name: 'FreeRanger' },
+		{ name: 'Cluck9mm' },
+		{ name: 'Rpegg' },
+		{ name: 'Whipper' },
+		{ name: 'Crackshot' },
+		{ name: 'TriHard' },
+		{ name: 'Grenade' },
+		{ name: 'Melee' },
+		{ name: 'Fall' }
+	];
+
+	const SOCIALMEDIA = [
+		'fa-facebook-square',
+		'fa-instagram-square',
+		'fa-tiktok',
+		'fa-discord',
+		'fa-youtube',
+		'fa-twitter-square',
+		'fa-twitch'
+	];
+
+	const ItemIcons = {
+		Hat: '#ico-hat',
+		Stamp: '#ico-stamp',
+		Primary: '#ico-primary',
+		Secondary: '#ico-secondary',
+		Grenade: '#ico-grenade',
+		Melee: '#ico-melee'
+	};
+
+	const PhotoBoothCMD = {
+		size: 0,
+		pose: 1,
+		map: 2,
+		color: 0,
+		itemHide: 4,
+		open: 5,
+		close: 6,
+		reset: 7,
+		screenGrab: 8,
+	};
+
+	const ChallengePeriod = {
+		0: {type: 'daily', period: 86400},
+		1: {type: 'weekly', period: 604800},
+		2: {type: 'monthly', period: 2592000},
+	};
+
+const ChallengeType = {
+	0: 'kills',
+	1: 'damage',
+	2: 'deaths',
+	3: 'movement',
+	4: 'collect',
+	5: 'timed',
+	6: 'kotc',
+	7: 'cts',
+	8: 'ffa',
+	9: 'items',
+	10: 'eggsEarned',
+	11: 'shop',
+};
+
+const ChallengeSubType = {
+	0: 'killStreak',
+	1: 'weaponType',
+	2: 'damage',
+	3: 'distance',
+	4: 'jump',
+	5: 'map',
+	6: 'timePlayed',
+	7: 'timeAlive',
+	8: 'condition',
+	9: 'color',
+	10: 'kills',
+	11: 'shot',
+	12: 'hp',
+	13: 'scoped',
+	14: 'scope',
+	15: 'death',
+	16: 'oneShot',
+	17: 'reload',
+	18: 'collect',
+	20: 'capturing',
+	21: 'capture',
+	22: 'contest',
+	23: 'win',
+};
+
+const ChallengeConditions = {
+	0: 'killstreak',
+	1: 'weaponType',
+	2: 'damage',
+	3: 'distance',
+	4: 'jump',
+	5: 'map',
+	6: 'timesPlayed',
+	7: 'timeAlive',
+	8: 'condition',
+	9: 'color',
+	10: 'kills',
+	11: 'shot',
+	12: 'hp',
+	13: 'scoped',
+	14: 'scope',
+	15: 'oneShot',
+	16: 'ammo',
+	17: 'grenade',
+	18: 'victim',
+};
+
+const ShellStreak = {
+	HardBoiled: 1,
+	EggBreaker: 2,
+	Restock: 4,
+	OverHeal: 8,
+	DoubleEggs: 16,
+	MiniEgg: 32
+};
+
+			/* Ranges
+		Hat			1000 - 1999
+		Stamp		2000 - 2999
+		Secondary	3000 - 3099
+		Soldier		3100 - 3399
+		Range		3400 - 3599
+		Scrambler	3600 - 3799
+		Eggsploder	3800 - 3999
+		Whipper		4000 - 4199
+		Crackshot	4200 - 4499
+		TriHard		4500 - < 16000
+		Grenade		16000 - 16383
+		*/
+
+</script><!-- shellshockers js -->
+<script>
+	function ssJSComplete () {
+		window.onloadingcomplete();
+	}
+
+	// At once if the loader is in (it's in the header), else as soon as it is.
+	function ssLoadJS () {
+		if (!window.Loader) return false;
+		Loader.loadJS('js/screenShot.js?1795730576', null, 'shot');
+		Loader.loadJS('js/shellshock.js?1796924576', ssJSComplete, 'script');
+		return true;
+	}
+	if (!ssLoadJS()) {
+		let loaderInterval = setInterval(() => {
+			if (ssLoadJS()) clearInterval(loaderInterval);
+		}, 10);
+	}
+</script>		<!-- google tag manager noscript -->
+		<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-K5MSJHJ"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->		<svg width="0" height="0" style="position:absolute"><symbol viewBox="0 0 31.571 27.155" id="ico-backToGame" xmlns="http://www.w3.org/2000/svg"><path d="M2.057 26.506c-2.893-4.578-5.684-18.63 13.655-18.63h1.522V0L31.57 11.857 17.234 23.716V15.84h-4.35c-5.621 0-11.757 1.656-8.87 9.685.622 1.722-1.231 2.13-1.957.98Z"/></symbol><symbol xml:space="preserve" style="enable-background:new 0 0 24 19.9" viewBox="0 0 24 19.9" id="ico-checkmark" xmlns="http://www.w3.org/2000/svg"><path d="M10 18.2c-.2 0-.4-.1-.6-.2l-6.7-4.5c-.5-.3-.6-.9-.3-1.4l2.5-3.8c.2-.2.4-.4.7-.4h.1c.3 0 .6.1.8.3l3.4 3.1 6.8-9.1c.2-.2.5-.4.8-.4.3 0 .6.1.8.4l3.3 4c.3.4.3 1-.1 1.3L10.7 17.9c-.2.2-.5.3-.7.3z" style="fill:#f7ef1d"/><path d="m17.4 2.7 3.3 4L10 17.2l-6.7-4.5 2.5-3.8 4.2 3.8 7.4-10m0-2c-.7 0-1.2.3-1.6.8L9.7 9.8 7.1 7.4c-.3-.3-.8-.5-1.3-.5h-.2c-.6.1-1.2.4-1.5.9l-2.5 3.8c-.6.9-.4 2.2.5 2.8l6.7 4.5c.3.2.7.3 1.1.3.5 0 1-.2 1.4-.6L22.1 8.1c.7-.7.8-1.9.1-2.7l-3.3-4c-.3-.4-.9-.7-1.5-.7z" style="fill:#0c576f"/></symbol><symbol viewBox="0 0 18.703 34.574" id="ico-costDollar" xmlns="http://www.w3.org/2000/svg"><path d="M16.876 27.512c-1.219 1.391-2.86 2.306-4.923 2.744v1.793c0 .756-.214 1.366-.642 1.83s-.983.695-1.663.695-1.235-.232-1.663-.695-.642-1.074-.642-1.83v-1.646c-2.437-.341-4.522-1.134-6.256-2.379-.395-.268-.675-.572-.84-.914C.083 26.769 0 26.318 0 25.757c0-.732.192-1.366.577-1.903.383-.536.84-.805 1.366-.805.263 0 .527.05.79.146.264.098.604.281 1.02.55.966.584 1.867 1 2.701 1.243a9.456 9.456 0 0 0 2.667.366c1.163 0 2.047-.213 2.65-.64.605-.427.907-1.067.907-1.921 0-.512-.181-.933-.544-1.262-.362-.33-.813-.591-1.35-.787s-1.323-.439-2.354-.732c-1.646-.463-2.996-.932-4.05-1.408-1.054-.476-1.965-1.22-2.733-2.232C.877 15.36.494 14.001.494 12.293c0-1.952.614-3.646 1.844-5.086 1.23-1.439 2.854-2.39 4.874-2.853v-1.83c0-.732.219-1.335.658-1.81A2.147 2.147 0 0 1 9.516 0c.68 0 1.235.232 1.663.695s.642 1.073.642 1.83v1.72c1.822.316 3.6 1.084 5.334 2.304.396.292.675.616.84.969.165.354.247.787.247 1.3 0 .731-.198 1.366-.593 1.902s-.856.805-1.383.805a2 2 0 0 1-.757-.147c-.242-.097-.592-.28-1.053-.548a37.775 37.775 0 0 0-1.022-.604 8.013 8.013 0 0 0-1.695-.732 6.624 6.624 0 0 0-1.926-.274c-.988 0-1.79.238-2.404.713-.615.475-.922 1.116-.922 1.92 0 .782.35 1.367 1.054 1.757.702.39 1.81.781 3.325 1.17 1.625.416 2.958.855 4.001 1.318 1.042.463 1.943 1.207 2.7 2.232.757 1.024 1.136 2.402 1.136 4.134 0 1.976-.61 3.658-1.827 5.048Z"/></symbol><symbol viewBox="0 0 24.675 30.834" id="ico-costEgg" xmlns="http://www.w3.org/2000/svg"><path d="M12.612 0c6.814 0 12.063 12.114 12.063 18.774s-5.524 12.06-12.338 12.06S0 25.434 0 18.774 5.798 0 12.612 0Z"/></symbol><symbol viewBox="0 0 24 24" xml:space="preserve" id="ico-disabled" xmlns="http://www.w3.org/2000/svg"><g fill="#0B93BD"><path d="M12 24C5.4 24 0 18.6 0 12S5.4 0 12 0s12 5.4 12 12-5.4 12-12 12zm0-22C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M19.8 20.8c-.3 0-.5-.1-.7-.3L3.5 4.9c-.4-.4-.4-1 0-1.4s1-.4 1.4 0l15.6 15.6c.4.4.4 1 0 1.4-.2.2-.5.3-.7.3z"/></g></symbol><symbol viewBox="0 0 24 24" xml:space="preserve" id="ico-egg-w-outline" xmlns="http://www.w3.org/2000/svg"><path class="afegg-fill" d="M12 21.6c-4.4 0-8-3.5-8-7.8 0-4 3.4-11.4 8.1-11.4 4.8 0 7.8 7.5 7.8 11.4.1 4.3-3.5 7.8-7.9 7.8z" style="fill-rule:evenodd;clip-rule:evenodd"/><path class="afegg-stroke" d="M12.1 3.9c3.6 0 6.3 6.4 6.3 9.9s-2.9 6.3-6.5 6.3-6.5-2.8-6.5-6.3c.1-3.5 3.2-9.9 6.7-9.9m0-3C6.2.9 2.5 9.4 2.5 13.8c0 5.2 4.3 9.3 9.5 9.3s9.5-4.2 9.5-9.3C21.5 9.4 18.2.9 12.1.9z"/></symbol><symbol viewBox="0 0 35.313 35.313" id="ico-fullscreen" xmlns="http://www.w3.org/2000/svg"><path d="M31.243 0h-19.91a4.074 4.074 0 0 0-4.07 4.07v13.21H4.07A4.074 4.074 0 0 0 0 21.351v9.892a4.074 4.074 0 0 0 4.07 4.07h9.892a4.074 4.074 0 0 0 4.07-4.07V28.05h13.211a4.074 4.074 0 0 0 4.07-4.07V4.07A4.074 4.074 0 0 0 31.243 0ZM14.526 31.244c0 .31-.253.563-.564.563H4.07a.564.564 0 0 1-.564-.563V21.35c0-.31.253-.564.564-.564h3.193v3.194a4.074 4.074 0 0 0 4.07 4.07h3.193v3.193Zm17.28-7.263c0 .31-.252.563-.563.563h-19.91a.564.564 0 0 1-.564-.563V4.07c0-.31.253-.564.564-.564h19.91c.31 0 .564.253.564.564v19.91Z"/></symbol><symbol viewBox="0 0 30.281 36.454" id="ico-goldenEgg" xmlns="http://www.w3.org/2000/svg"><path d="M15.14 36.45c9.214.215 16.596-7.384 14.897-17.837C28.537 9.395 21.957 0 15.14 0S1.744 9.395.245 18.613c-1.7 10.453 5.682 18.052 14.896 17.837Z" style="fill:#f7941d"/><path d="M21.984 7.734a.42.42 0 0 0 .346-.665c-1.55-2.204-6.684-8.21-12.969-1.834l-.061.066c-1.718 1.528-3.26 3.76-4.173 6.336-1.941 5.477-.647 10.123 2.658 11.294 3.305 1.172 8.42-2.123 10.362-7.6.725-2.043.945-4.06.77-5.849-.08-.818.483-1.56 1.301-1.647.66-.07 1.258-.11 1.766-.101Z" style="fill:#fab413"/><path d="M6.532 29.874c-.297-.103-.517.274-.283.483 2.236 1.995 7.782 5.884 14.261 2.568 7.119-3.643 7.38-11.682 6.402-15.857-.072-.308-.52-.284-.562.03-.392 2.92-1.934 9.49-7.948 12.181-5.194 2.324-9.717 1.342-11.87.595Z" style="fill:#ca7918"/><path d="M7.257 10.709s.697-3.93 4.722-6.338 4.468 1.807 2.313 2.979-4.257.087-7.035 3.359Z" style="fill:#fcd884"/></symbol><symbol xml:space="preserve" style="enable-background:new 0 0 30.3 36.5" viewBox="0 0 30.3 36.5" id="ico-goldenEgg-callout" xmlns="http://www.w3.org/2000/svg"><path d="M15.1 36.4c9.2.2 16.6-7.4 14.9-17.8C28.5 9.4 22 0 15.1 0S1.7 9.4.2 18.6c-1.7 10.5 5.7 18.1 14.9 17.8z" style="fill:#f7941d"/><path d="M22 7.7c.2 0 .4-.2.4-.4 0-.1 0-.2-.1-.2-1.5-2.2-6.7-8.2-13-1.8C7.6 6.8 6 9.1 5.1 11.6c-1.9 5.5-.6 10.1 2.7 11.3 3.3 1.2 8.4-2.1 10.4-7.6.7-2 .9-4.1.8-5.8-.1-.8.5-1.6 1.3-1.6.6-.1 1.2-.2 1.7-.2z" style="fill:#fab413"/><path d="M6.5 29.9c-.3-.1-.5.3-.3.5 2.2 2 7.8 5.9 14.3 2.6 7.1-3.6 7.4-11.7 6.4-15.9-.1-.3-.5-.3-.6 0-.4 2.9-1.9 9.5-7.9 12.2-5.2 2.3-9.7 1.3-11.9.6z" style="fill:#ca7918"/><path d="M7.3 10.7S8 6.8 12 4.4s4.5 1.8 2.3 3-4.3 0-7 3.3z" style="fill:#fcd884"/><path d="M13 21c-.5 0-.8-.1-.9-.1-.1-.1-.1-.4-.2-.9 0-.1-.1-.2-.1-.3v-1.1c0-.2-.1-.8-.3-1.8v-.5c0-.1-.1-.3-.1-.5V15c0-.4-.1-.6-.1-.7v-.4c0-.2 0-.5-.1-.9 0-.1 0-.3-.1-.6-.1-.6-.2-1.2-.2-1.6 0-.3-.1-.7-.2-1.1v-.1s.1 0 .1-.1c.3-.1.7-.2 1.2-.2h.7c.3 0 .5 0 .7-.1.1 0 .2 0 .4-.1h4.6c.1.1.2.1.3.2.3.1.5.2.7.4.1.1.1.2.1.4 0 .8-.1 1.4-.3 2l-.7 4v.2c-.1.1-.1.2-.1.4l-.1.4v.2c0 .4-.1.9-.2 1.6-.1.5-.3 1.2-.4 2 0 0 0 .1-.1.1s-.2.1-.3.1c-.3.1-1 .1-2.1.1H14c-.4-.1-.7-.1-1-.2zm2.7 7h-1.9c-.7 0-1.2 0-1.6-.1-.2 0-.3 0-.3-.1l-.1-2.4v-1.1c0-.1 0-.2.1-.3v-.5c0-.1 0-.2.1-.3.1-.1.2-.2.4-.2H16c.6 0 1.1 0 1.5.1.5.1.8.2.8.5V25c0 .1 0 .6.1 1.3v1c0 .3-.1.4-.1.6-.2.1-.3.1-.5.2h-.5c-.7 0-1.2 0-1.6-.1z" style="fill:#fff"/></symbol><symbol viewBox="0 0 58 58" id="ico-grenade" xmlns="http://www.w3.org/2000/svg"><path d="m41.24 26.11 1.95-2a1.91 1.91 0 0 0 0-2.71l-3.29-3.23.21-.21a1 1 0 0 0 0-1.45l-3.33-3.32a1 1 0 0 0-1.46 0l-1.92 1.93a4.57 4.57 0 1 0-5.28 7.31C23.8 23 19 25.21 16.69 27.57A10.18 10.18 0 0 0 17.07 42a10.18 10.18 0 0 0 14.4.3c3-3 6-9.87 5.32-14.68l.14.14a1.89 1.89 0 0 0 1.51.55L40 29.92a1.52 1.52 0 0 1 .29 1.65l-5.21 12.12 1.29.5a.88.88 0 0 0 1.05-.45l6.51-12.28a1.54 1.54 0 0 0-.09-1.59Zm-14.3-7.75a3.21 3.21 0 0 1 6.25-1.05l-2 2a1.91 1.91 0 0 0-.37 2.18 2.93 2.93 0 0 1-.67.07 3.21 3.21 0 0 1-3.21-3.2Z"/></symbol><symbol viewBox="0 0 58 58" id="ico-hat" xmlns="http://www.w3.org/2000/svg"><path d="M45.62 33a17.85 17.85 0 0 0-4.76-.7s-1.71-15.38-6-15.38c-2 0-4.32 2-5.9 2s-3.93-2-5.9-2c-4.25 0-6 15.38-6 15.38a17.85 17.85 0 0 0-4.76.7c-1.94.69-2.6 2.61-1.21 3.91 2.07 1.93 7.81 4 17.83 4.13 10-.16 15.76-2.2 17.83-4.13 1.47-1.28.81-3.2-1.13-3.91Z" style="fill:#fff"/></symbol><symbol viewBox="0 0 33.956 34.476" id="ico-map-size-large" xmlns="http://www.w3.org/2000/svg"><path d="M33.868 33.088 30.273 25.1a1.613 1.613 0 0 0-1.47-.95h-5.872a82.739 82.739 0 0 1-4.097 4.925l-1.842 2.033-1.841-2.033a82.739 82.739 0 0 1-4.098-4.926h-5.9a1.61 1.61 0 0 0-1.47.951L.088 33.088a.984.984 0 0 0 .898 1.388H32.97a.984.984 0 0 0 .898-1.388Z" class="alcls-1"/><path d="M16.992 27.408s1.185-1.308 2.75-3.258c3.057-3.806 7.569-10.062 7.569-13.831C27.31 4.619 22.69 0 16.992 0S6.673 4.62 6.673 10.319c0 3.769 4.512 10.025 7.569 13.831a79.831 79.831 0 0 0 2.75 3.258Zm-2.836-12.124V8.496c0-.347.104-.625.312-.833.208-.207.49-.31.846-.31.364 0 .652.103.864.31.212.208.317.486.317.833v5.988h2.924c.737 0 1.107.318 1.107.954 0 .322-.091.558-.274.712-.183.152-.46.228-.833.228h-4.182c-.347 0-.615-.093-.8-.28-.187-.186-.28-.457-.28-.814Z" class="alcls-1"/></symbol><symbol viewBox="0 0 33.956 34.476" id="ico-map-size-med" xmlns="http://www.w3.org/2000/svg"><path d="M30.273 25.1a1.613 1.613 0 0 0-1.47-.95h-5.872a82.739 82.739 0 0 1-4.097 4.926l-1.842 2.033-1.841-2.033a82.739 82.739 0 0 1-4.098-4.926h-5.9a1.61 1.61 0 0 0-1.47.951L.088 33.088a.984.984 0 0 0 .898 1.388H32.97a.984.984 0 0 0 .898-1.388L30.273 25.1Z" class="amcls-1"/><path d="M16.992 27.408s1.185-1.308 2.75-3.258c3.057-3.806 7.569-10.062 7.569-13.831C27.31 4.619 22.69 0 16.992 0S6.673 4.62 6.673 10.319c0 3.769 4.512 10.025 7.569 13.831a79.831 79.831 0 0 0 2.75 3.258ZM14.11 16.122c-.199.2-.457.298-.776.298-.308 0-.562-.097-.762-.29s-.297-.46-.297-.796v-7.21c0-.353.107-.64.324-.861s.492-.331.828-.331c.24 0 .455.068.65.205s.358.334.49.59l2.438 4.585 2.426-4.585c.273-.53.644-.795 1.113-.795.336 0 .61.11.821.33s.319.509.319.862v7.21c0 .336-.098.6-.292.795s-.45.291-.769.291c-.31 0-.562-.097-.761-.29s-.298-.46-.298-.796v-3.896l-1.511 2.783c-.15.282-.31.483-.478.602s-.367.18-.596.18-.429-.06-.596-.18c-.168-.119-.327-.32-.478-.602l-1.497-2.704v3.817c0 .326-.1.59-.298.788Z" class="amcls-1"/></symbol><symbol viewBox="0 0 33.956 34.476" id="ico-map-size-small" xmlns="http://www.w3.org/2000/svg"><path d="M30.273 25.1a1.613 1.613 0 0 0-1.47-.95h-5.872a82.739 82.739 0 0 1-4.097 4.926l-1.842 2.033-1.841-2.033a82.739 82.739 0 0 1-4.098-4.926h-5.9a1.61 1.61 0 0 0-1.47.951L.088 33.088a.984.984 0 0 0 .898 1.388H32.97a.984.984 0 0 0 .898-1.388L30.273 25.1Z" class="ancls-1"/><path d="M16.992 27.408s1.185-1.308 2.75-3.258c3.057-3.806 7.569-10.062 7.569-13.831C27.31 4.619 22.69 0 16.992 0S6.673 4.62 6.673 10.319c0 3.769 4.512 10.025 7.569 13.831a79.831 79.831 0 0 0 2.75 3.258ZM13.48 15.585c-.15-.114-.26-.233-.326-.357s-.098-.282-.098-.477c0-.265.079-.495.238-.69s.345-.291.557-.291c.114 0 .225.017.33.053.107.036.24.102.398.199.363.203.723.35 1.08.437.359.088.763.133 1.213.133.522 0 .916-.077 1.187-.232a.743.743 0 0 0 .403-.683c0-.203-.125-.378-.377-.523s-.731-.29-1.438-.431c-.874-.186-1.56-.406-2.054-.662-.495-.257-.842-.559-1.041-.908-.198-.349-.298-.77-.298-1.266 0-.565.168-1.078.504-1.537.336-.46.797-.82 1.385-1.08s1.248-.392 1.981-.392c.645 0 1.219.071 1.723.213.504.14.963.362 1.378.662.159.115.272.237.338.364.066.13.1.286.1.471 0 .265-.078.495-.232.69-.155.194-.338.29-.55.29-.115 0-.222-.014-.318-.045a2.16 2.16 0 0 1-.411-.206 10.59 10.59 0 0 0-.378-.205c-.207-.11-.45-.199-.729-.265s-.581-.1-.908-.1c-.45 0-.813.086-1.086.26-.274.171-.411.399-.411.68 0 .169.048.306.145.412.098.106.279.21.544.311.265.102.658.205 1.179.312.849.185 1.516.41 2.002.669.485.26.83.563 1.033.908s.305.751.305 1.219a2.54 2.54 0 0 1-.49 1.544c-.328.446-.785.79-1.372 1.034-.587.243-1.27.364-2.047.364a7.943 7.943 0 0 1-1.968-.231c-.606-.156-1.103-.37-1.491-.644Z" class="ancls-1"/></symbol><symbol viewBox="0 0 58 58" style="enable-background:new 0 0 58 58" xml:space="preserve" id="ico-melee" xmlns="http://www.w3.org/2000/svg"><path d="M12.4 46.3c.7.6 1.7.9 2.6.6.6-.2 1.2-.6 1.6-1.1L25 36c.2-.3.2-.6 0-.9v-.2l2.1-2.1h.1c3.1-.5 12.2-2.2 16.7-6.2 1.6-1.4 2.6-3.3 3-5.4.3-2.1 0-4.2-1.1-6.1-.6-1.2-1.6-2.2-2.8-2.8-1.8-1-4-1.4-6.1-1.1-2.1.3-4 1.4-5.4 3-4.1 4.6-5.8 13.6-6.2 16.7v.1l-2.2 2c-.3-.3-.7-.3-1 0l-9.8 8.4c-.5.4-.9 1-1.1 1.6-.3.9-.1 2 .7 2.7l.5.6zm20.4-31c1.4-1.6 3.4-2.6 5.6-2.6.5 0 .9 0 1.4.1-2.2.8-4.1 2.1-5.7 3.8-2.3 2.4-4.3 5.7-5.8 8.6.9-3.5 2.4-7.5 4.5-9.9zm2.6 2.6c2.3-2.5 4.8-3.6 6.6-3.6h.5L28.9 27.9c1.5-3.1 3.9-7.3 6.5-10zm8.3-2.4c.3 1.8-.8 4.5-3.6 7.1-2.8 2.6-6.9 4.9-10 6.5l13.6-13.6zm-1 9.7c-2.4 2.2-6.4 3.6-9.9 4.6 2.9-1.5 6.2-3.6 8.6-5.8 1.7-1.5 3-3.5 3.8-5.7.2 1.3.1 2.6-.3 3.8-.4 1.1-1.2 2.2-2.2 3.1z" style="fill:#fff"/></symbol><symbol viewBox="0 0 37.146 24.123" id="ico-nav-equipment" xmlns="http://www.w3.org/2000/svg"><path d="M35.197 16.086c-1.938-.688-4.76-.704-4.76-.704S28.723 0 24.475 0c-1.973 0-4.32 2.004-5.902 2.004S14.643 0 12.67 0C8.423 0 6.709 15.382 6.709 15.382s-2.822.016-4.76.704c-1.94.688-2.6 2.608-1.207 3.906 2.066 1.926 7.813 3.965 17.83 4.13 10.019-.165 15.766-2.204 17.832-4.13 1.392-1.298.732-3.218-1.207-3.906Z"/></symbol><symbol viewBox="0 0 43.927 30.364" id="ico-nav-friends" xmlns="http://www.w3.org/2000/svg"><path d="m38.849 15.363-.008-.002a6.921 6.921 0 0 0-.34-.086l-.034-.008a6.956 6.956 0 0 0-.32-.063l-.056-.01a6.98 6.98 0 0 0-.308-.043l-.069-.008a7.047 7.047 0 0 0-.312-.026l-.067-.005a7.063 7.063 0 0 0-.378-.011h-.08a6.26 6.26 0 0 0-4.893-11.438 10.81 10.81 0 0 1 .933 4.402c0 1.95-.527 3.832-1.48 5.468 3.902 1.977 6.478 6.035 6.478 10.524v2.91h6.012v-4.896a6.972 6.972 0 0 0-5.078-6.708Zm-33.77 0 .007-.002c.112-.032.226-.06.34-.086l.035-.008c.105-.024.212-.044.32-.063l.055-.01a6.98 6.98 0 0 1 .308-.043l.07-.008c.103-.012.207-.02.311-.026l.067-.005c.125-.007.251-.011.379-.011h.08a6.26 6.26 0 0 1 4.893-11.438 10.81 10.81 0 0 0-.934 4.402c0 1.95.527 3.832 1.48 5.468-3.902 1.977-6.478 6.035-6.478 10.524v2.91H0v-4.896a6.972 6.972 0 0 1 5.079-6.708Z" class="aqcls-1"/><path d="m28.483 15.415-.01-.003a8.895 8.895 0 0 0-.438-.11l-.044-.01a8.93 8.93 0 0 0-.412-.081c-.024-.005-.048-.01-.071-.013a8.975 8.975 0 0 0-.397-.055l-.09-.012a9.02 9.02 0 0 0-.401-.033l-.086-.007a9.11 9.11 0 0 0-.488-.013h-.103a8.064 8.064 0 1 0-7.96 0h-.102a8.98 8.98 0 0 0-8.98 8.98v6.306h26.125v-6.307c0-4.114-2.768-7.58-6.543-8.642Z" class="aqcls-1"/></symbol><symbol viewBox="0 0 32.36 31.597" id="ico-nav-home" xmlns="http://www.w3.org/2000/svg"><path d="M15.468.295.297 15.465c-.634.635-.185 1.72.712 1.72H4.57c.556 0 1.006.45 1.006 1.006V30.59c0 .556.451 1.007 1.007 1.007h4.91c.556 0 1.006-.451 1.006-1.007v-8.174c0-.556.451-1.007 1.007-1.007h5.345c.556 0 1.007.451 1.007 1.007v8.174c0 .556.45 1.007 1.007 1.007h4.91c.555 0 1.006-.451 1.006-1.007v-12.4c0-.556.45-1.006 1.007-1.006h3.562c.897 0 1.346-1.085.712-1.72L16.892.296a1.007 1.007 0 0 0-1.424 0Z"/></symbol><symbol viewBox="0 0 26.805 31.155" id="ico-nav-profile" xmlns="http://www.w3.org/2000/svg"><path d="m20.092 15.817-.01-.003a9.136 9.136 0 0 0-.45-.114l-.045-.01a9.18 9.18 0 0 0-.423-.083c-.025-.004-.049-.01-.073-.013a9.204 9.204 0 0 0-.407-.057l-.092-.011a9.276 9.276 0 0 0-.413-.035l-.087-.007a9.352 9.352 0 0 0-.501-.014h-.105a8.275 8.275 0 1 0-8.167 0h-.105A9.214 9.214 0 0 0 0 24.684v6.47h26.805v-6.47c0-4.221-2.84-7.777-6.713-8.867Z"/></symbol><symbol viewBox="0 0 33.411 31.155" id="ico-nav-shop" xmlns="http://www.w3.org/2000/svg"><path d="M33.124 5.345a1.35 1.35 0 0 0-1.055-.528H7.877l-.95-3.797A1.322 1.322 0 0 0 5.627 0h-4.29a1.336 1.336 0 1 0 0 2.672h3.27l5.415 22.083a1.32 1.32 0 0 0 1.3 1.02H26.76a1.336 1.336 0 1 0 0-2.673H12.342l-.773-3.13h17.3c.598 0 1.126-.421 1.301-.984l3.2-12.518a1.3 1.3 0 0 0-.246-1.125Z"/><circle cx="13.819" cy="29.01" r="2.145"/><circle cx="24.896" cy="29.01" r="2.145"/></symbol><symbol viewBox="0 0 58 58" id="ico-primary" xmlns="http://www.w3.org/2000/svg"><path d="m48.31 10.74-1.93 1.62a12.45 12.45 0 0 1-3.79-3.42l-.88.75A16.38 16.38 0 0 1 44.45 14l-.39.33L41.32 13l-1.52 1.21-.74-.44-5.23 4.3.12 1-.22.18-1.62-.48-2.39 2.18-.59-.37-.53.54 1.16 1.41L17 33l.2 3-1.2 2-1.39-.08-6.39 5.55L13 49l6.67-10.6.58-.25 3.94 10.91L29.08 45l-2.9-6.32 3.23-3-1.35-2.25c1.25 1.23 8.23 7.67 17.55 7.08l.57-6.88s-8 .58-13.25-5.32l.16-.57 10.15-8.92-.09-.82 6.63-5.72ZM25.62 37.42l-.71-1.56 1.64-.81-.2-.59-2 .14 2.11-1.42 1.34 2.21ZM12.9 20.87a5.82 5.82 0 0 0 1.75 1.31 5.64 5.64 0 0 0 2.15.59h.45a5.82 5.82 0 0 0 2.18-.41 6 6 0 0 0 1.86-1.16 5.85 5.85 0 0 0 1.9-3.92v-.45a6 6 0 0 0-1.58-4 6 6 0 0 0-1.75-1.31 5.87 5.87 0 0 0-2.15-.58h-.45a6 6 0 0 0-2.18.41 6.14 6.14 0 0 0-1.86 1.16 6 6 0 0 0-1.32 1.76 5.78 5.78 0 0 0-.59 2.15v.45a6 6 0 0 0 .42 2.13 6.22 6.22 0 0 0 1.17 1.87Zm2.24-7.79a.76.76 0 0 1 .63-.26h1.55a.83.83 0 0 1 .93.94v6.41a1 1 0 0 1-.26.74.87.87 0 0 1-.67.26 1 1 0 0 1-.7-.26 1 1 0 0 1-.26-.74v-5.61h-.59a.79.79 0 0 1-.63-.26.85.85 0 0 1-.23-.61.87.87 0 0 1 .23-.61Z" style="fill:#fff"/></symbol><symbol viewBox="0 0 44 39.001" id="ico-private-game-config" xmlns="http://www.w3.org/2000/svg"><rect class="avcls-1" y="4" width="44" height="4" rx="1.952" ry="1.952"/><circle class="avcls-1" cx="22.236" cy="6" r="6"/><rect class="avcls-1" y="31.001" width="44" height="4" rx="1.952" ry="1.952"/><circle class="avcls-1" cx="12" cy="33.001" r="6"/><rect class="avcls-1" y="17.501" width="44" height="4" rx="1.952" ry="1.952"/><circle class="avcls-1" cx="32.335" cy="19.501" r="6"/></symbol><symbol viewBox="0 0 58 58" id="ico-secondary" xmlns="http://www.w3.org/2000/svg"><path d="m43.75 16.19.79-.58-2.62-3.29-1.87 1.49-1.52-.81L37 14.12l.53 1.72L29 22.65l-1.39.08-6.38 5.1-.78-.65-1.35 1 .47 1-.7.56a.72.72 0 0 0-.17.93l3.16 5.27 2.22.33 4.33 9.48 2.64 1 4.56-4.37.27-2.72-2.37-5.37 5-4.59-2.25-3.3 2.8-2.4-.34-.89 5.61-4.58-.33-.48.63-.48Zm-7.31 13.27-3.57 3.31-.41-.93 1.67-1.66-2.52-1.47 2.36-2 .57.31Zm-14.38-7.83a5.87 5.87 0 0 0 1.31-1.76 5.68 5.68 0 0 0 .63-2.15v-.45a6 6 0 0 0-3.33-5.35 5.87 5.87 0 0 0-2.15-.58h-.45a6 6 0 0 0-4 1.58 6.16 6.16 0 0 0-1.32 1.75 5.68 5.68 0 0 0-.58 2.15v.45a5.91 5.91 0 0 0 1.58 4 6.16 6.16 0 0 0 1.75 1.32 5.83 5.83 0 0 0 2.15.59H18a6 6 0 0 0 2.18-.41 6.15 6.15 0 0 0 1.88-1.14Zm-5.81-.16a1.45 1.45 0 0 1-.84-.22.81.81 0 0 1-.31-.6 1.4 1.4 0 0 1 .44-.93l.77-.81.1-.1.71-.79.35-.39a3.28 3.28 0 0 0 .23-.28 9.49 9.49 0 0 0 .72-1.09 1.91 1.91 0 0 0 .21-.72.65.65 0 0 0-.2-.53.69.69 0 0 0-.54-.2.61.61 0 0 0-.53.22 2.34 2.34 0 0 0-.34.64 3 3 0 0 1-.33.65.71.71 0 0 1-.54.23.91.91 0 0 1-.65-.23 1 1 0 0 1-.28-.62 2.55 2.55 0 0 1 .38-1.35 2.9 2.9 0 0 1 1-1A3 3 0 0 1 18 13a2.54 2.54 0 0 1 1 .19 2.17 2.17 0 0 1 .85.51 2.39 2.39 0 0 1 .58.8 2.33 2.33 0 0 1 .21 1 2.75 2.75 0 0 1-.26 1.19 4.21 4.21 0 0 1-.58.94 11.56 11.56 0 0 1-.93 1.05 11.15 11.15 0 0 0-.87 1h2a.86.86 0 0 1 .64.25 1.11 1.11 0 0 1 .23.62.79.79 0 0 1-.25.61.78.78 0 0 1-.65.27Z" style="fill:#fff"/></symbol><symbol viewBox="0 0 33.956 34.086" id="ico-settings" xmlns="http://www.w3.org/2000/svg"><path d="m32.988 14.471-2.331-.412c-.48-.068-.892-.48-1.03-.891a17.065 17.065 0 0 0-.754-1.989c-.205-.411-.205-.96.138-1.372l1.44-1.92a1.245 1.245 0 0 0-.137-1.577l-1.098-1.166-1.097-1.166a1.245 1.245 0 0 0-1.577-.137l-1.92 1.371c-.412.275-.96.343-1.372.069a9.532 9.532 0 0 0-1.92-.823 1.254 1.254 0 0 1-.892-1.029l-.343-2.4C20.026.41 19.478 0 18.929 0h-3.155c-.617 0-1.097.411-1.234 1.029l-.412 2.332c-.069.48-.48.891-.96 1.028-.686.206-1.372.48-2.058.823-.411.206-.96.206-1.371-.137l-1.92-1.44a1.245 1.245 0 0 0-1.578.137L5.075 4.869 3.91 5.967a1.245 1.245 0 0 0-.137 1.577l1.372 1.989c.274.412.274.96.068 1.372a10.125 10.125 0 0 0-.823 1.989c-.137.48-.548.823-1.028.891l-2.332.343c-.55.069-1.03.617-1.03 1.166v3.155c0 .617.412 1.097 1.029 1.234l2.332.412c.48.068.891.411 1.028.891.206.686.48 1.372.755 1.99.205.41.205.96-.137 1.371l-1.44 1.92a1.245 1.245 0 0 0 .136 1.578l1.098 1.166 1.097 1.166c.412.411 1.097.48 1.578.137l1.988-1.372c.412-.274.96-.274 1.372-.069.617.343 1.303.618 1.989.823.48.138.823.55.892 1.03l.343 2.331c.068.617.617 1.029 1.165 1.029h3.155c.617 0 1.098-.412 1.235-1.029l.411-2.332c.069-.48.48-.891.892-1.029.617-.205 1.303-.48 1.852-.754.411-.206.96-.206 1.371.137l1.92 1.44c.48.343 1.166.275 1.578-.137l1.166-1.097 1.166-1.097c.411-.412.48-1.098.137-1.578l-1.372-1.92c-.274-.412-.274-.96-.068-1.372a9.533 9.533 0 0 0 .823-1.92c.137-.48.548-.823 1.028-.892l2.4-.343c.618-.068 1.03-.617 1.03-1.166v-3.154c.068-.755-.343-1.303-.96-1.372ZM16.94 23.935c-3.84 0-6.995-3.154-6.995-6.995s3.154-6.995 6.995-6.995 6.995 3.154 6.995 6.995-3.154 6.995-6.995 6.995Z"/></symbol><symbol viewBox="0 0 68 76.14" id="ico-shell-streak-restock" xmlns="http://www.w3.org/2000/svg"><path class="aycls-1" d="M61.54 40.75c-3.08 0-5.74 2.19-6.34 5.2-.1.5-.21.99-.35 1.48-.34-8.84-1.5-12.63-3.89-18.67a4 4 0 0 0-3.72-2.52c-1.64 0-3.11 1-3.72 2.52-.87 2.19-1.57 4.09-2.14 6.03-.56-1.95-1.27-3.84-2.14-6.03-.1-.26-.24-.5-.39-.73.12-.08.24-.17.36-.27L52 18.06c.15-.11.28-.23.41-.36a4.334 4.334 0 0 0 0-6.11c-.09-.09-.18-.18-.28-.26L39.72 1.07A4.296 4.296 0 0 0 36.89 0c-1.15 0-2.27.47-3.09 1.29-.78.78-1.22 1.83-1.23 2.97l-.08 3.39c-8.47.43-16.39 3.94-22.42 9.95l-.04.04C3.56 24.1 0 32.71 0 41.87c.01 9.18 3.57 17.78 10.02 24.23 6.46 6.46 15.07 10.03 24.22 10.04 9.16 0 17.76-3.56 24.23-10.04a34.146 34.146 0 0 0 9.4-17.66c.38-1.88-.11-3.82-1.34-5.32a6.436 6.436 0 0 0-5-2.36ZM33.06 27.11c-.54.43-.98.99-1.25 1.66-.87 2.19-1.57 4.09-2.14 6.03-.56-1.95-1.27-3.84-2.14-6.03a4 4 0 0 0-3.72-2.52c-1.64 0-3.11 1-3.72 2.52-2.55 6.42-3.69 10.3-3.95 20.39l-.08 2.95c-.01.41.05.82.17 1.22A21.13 21.13 0 0 1 12.88 42c-.02-5.76 2.2-11.16 6.25-15.22l.06-.06.1-.1a21.27 21.27 0 0 1 12.94-6l-.11 3.7v.12c0 1.01.34 1.93.93 2.67Zm-7.42 26.46c-.49.15-1.08.25-1.81.25-.36 0-.69-.03-.99-.07a4.86 4.86 0 0 1-1.46-.44c-.96-.47-1.29-1.1-1.29-1.1l.08-2.95c.25-9.84 1.37-13.22 3.67-19.02 2.3 5.8 3.42 9.18 3.67 19.02l.08 2.95s-.05.1-.18.25-.32.35-.61.55c-.29.2-.66.4-1.15.55Zm-1.81 4.26c2.62 0 4.57-.91 5.85-2.02 1.29 1.11 3.24 2.02 5.85 2.02s4.57-.91 5.85-2.02c1.29 1.11 3.24 2.02 5.85 2.02.43 0 .84-.03 1.23-.08-3.9 3.5-8.9 5.44-14.23 5.44-5.65 0-10.97-2.16-14.97-6.09-.3-.29-.57-.61-.85-.92 1.28.94 3.07 1.66 5.4 1.66Zm19.74-8.57c.02-.62.03-1.2.06-1.77.02-.57.05-1.11.08-1.63a67 67 0 0 1 .36-4.2c.15-1.25.34-2.37.57-3.42.6-2.8 1.45-5.09 2.6-7.99 2.3 5.8 3.42 9.18 3.67 19.02l.08 2.95s-.85 1.61-3.74 1.61-3.74-1.61-3.74-1.61l.08-2.95Zm-4.36 0 .08 2.95s-.85 1.61-3.74 1.61-3.74-1.61-3.74-1.61l.08-2.95c.25-9.84 1.37-13.22 3.67-19.02 2.3 5.8 3.42 9.18 3.67 19.02Zm24.74-1.59c-1.14 5.89-4.01 11.3-8.3 15.6-5.72 5.72-13.31 8.87-21.4 8.87-8.08 0-15.68-3.15-21.4-8.87-5.7-5.7-8.84-13.3-8.85-21.4 0-8.09 3.15-15.7 8.85-21.4l.04-.04c1.04-1.03 2.14-1.98 3.29-2.84 1.16-.86 2.37-1.64 3.62-2.32.42-.23.84-.45 1.27-.65.86-.41 1.73-.79 2.63-1.12 3.12-1.16 6.45-1.8 9.86-1.88l2.83-.07.18-7.21c0-.13.04-.19.07-.22 0 0 .03-.02.06-.05.01 0 .02-.01.04-.02.03-.02.07-.03.12-.04.02 0 .02-.01.04-.01h.06c.05.01.1.03.15.09l12.5 10.32c.12.12.12.33 0 .45L36.7 24.65s-.04.04-.07.05c0 0-.02 0-.03.01l-.09.03h-.02c-.04 0-.09 0-.14-.03-.2-.09-.2-.22-.2-.29l.25-8-2.99.09a25.3 25.3 0 0 0-6.95 1.21c-3.71 1.2-7.12 3.25-9.96 6.04l-.16.16c-4.82 4.82-7.45 11.23-7.42 18.06.03 6.8 2.72 13.16 7.57 17.93.61.6 1.25 1.16 1.9 1.69l.01.01a23.21 23.21 0 0 0 2.04 1.47c.69.44 1.39.85 2.11 1.22.01 0 .03.01.04.02.71.37 1.44.7 2.18 1 .02 0 .04.02.05.02.74.29 1.48.55 2.24.77.02 0 .05.02.07.02.75.22 1.51.4 2.27.55.03 0 .06.01.09.02.76.14 1.53.25 2.29.33.03 0 .07 0 .1.01.76.07 1.53.11 2.3.11h.13c.21 0 .42 0 .63-.01.19 0 .39 0 .58-.02.21-.01.42-.03.63-.04.19-.01.39-.02.58-.04.21-.02.42-.05.62-.07.19-.02.39-.04.58-.07.21-.03.41-.07.62-.1.2-.03.39-.06.59-.1.2-.04.41-.09.61-.13.19-.04.39-.08.58-.13.2-.05.39-.11.59-.16.2-.05.4-.1.59-.16.19-.06.39-.12.58-.19.2-.06.39-.12.59-.19.2-.07.39-.15.58-.22l.57-.21c.19-.08.38-.16.57-.25.19-.08.38-.16.56-.24.19-.09.37-.18.56-.27.18-.09.37-.18.55-.27.19-.1.37-.21.56-.31.18-.1.35-.19.53-.29.19-.11.37-.23.56-.35.17-.11.34-.21.5-.32.19-.12.37-.26.56-.39l.48-.33c.19-.14.37-.29.56-.43.15-.12.3-.23.45-.35.2-.17.4-.34.6-.52.12-.11.25-.21.37-.32.32-.29.63-.59.94-.89 3.59-3.59 6-8.14 6.96-13.06a2.425 2.425 0 0 1 .85-1.42c.21-.17.46-.31.72-.41s.55-.15.84-.15c.39 0 .75.09 1.07.24s.6.38.83.65c.22.27.39.59.48.93.05.17.07.35.08.53 0 .18 0 .37-.05.56Z" data-name="icons flat"/></symbol><symbol viewBox="0 0 58 58" id="ico-specialItem" xmlns="http://www.w3.org/2000/svg"><path d="M42.05 25.32h-8.88a.74.74 0 0 1-.71-.52l-2.75-8.44a.75.75 0 0 0-1.42 0l-2.75 8.44a.74.74 0 0 1-.71.52H16a.75.75 0 0 0-.44 1.35l7.19 5.22a.76.76 0 0 1 .27.84l-2.75 8.45a.75.75 0 0 0 1.16.83l7.18-5.22a.75.75 0 0 1 .88 0L36.62 42a.75.75 0 0 0 1.16-.83L35 32.73a.76.76 0 0 1 .27-.84l7.19-5.22a.75.75 0 0 0-.41-1.35Z" style="fill:#fff"/></symbol><symbol id="ico-stamp" viewBox="0 0 58 58" xmlns="http://www.w3.org/2000/svg"><defs><style>.bacls-1{fill:#fff}</style></defs><circle class="bacls-1" cx="26.49" cy="29.42" r="1.41"/><circle class="bacls-1" cx="31.86" cy="29.42" r="1.41"/><path class="bacls-1" d="M32.65 32.55a.91.91 0 0 0-1.11.64 2.4 2.4 0 0 1-4.64 0 .91.91 0 1 0-1.75.47 4.21 4.21 0 0 0 8.14 0 .91.91 0 0 0-.64-1.11Z"/><path class="bacls-1" d="M29 11c-8.2 0-14.86 13-14.86 21.22a14.86 14.86 0 0 0 29.72 0C43.86 24 37.2 11 29 11Zm.18 29.16a8.53 8.53 0 1 1 8.52-8.53 8.53 8.53 0 0 1-8.52 8.49Z"/></symbol><symbol viewBox="0 0 29.297 30.465" id="ico-star" xmlns="http://www.w3.org/2000/svg"><path d="m11.527.247 6.535 6.356a.87.87 0 0 0 .777.23l8.94-1.782a.87.87 0 0 1 .951 1.238l-4.024 8.18a.87.87 0 0 0 .021.81l4.457 7.952a.87.87 0 0 1-.884 1.287l-9.022-1.3a.87.87 0 0 0-.764.27l-6.186 6.696a.87.87 0 0 1-1.497-.442L9.28 20.759a.87.87 0 0 0-.493-.642l-8.28-3.815a.87.87 0 0 1-.042-1.56l8.064-4.252a.87.87 0 0 0 .459-.668L10.056.77a.87.87 0 0 1 1.47-.522Z"/></symbol><symbol class="bcvip-svg-icon-wrap" viewBox="0 0 58 58" style="enable-background:new 0 0 58 58" xml:space="preserve" id="ico-vip" xmlns="http://www.w3.org/2000/svg"><path class="bcvip-svg-icon bcvip-svg-icon-wings" d="M28.1 42.7s-.8-.1-1.5-.2c-.4-.1-.8-.1-1.1-.1-.3-.1-.5-.1-.5-.1-.2-2.9-1.2-4.3-2-5.1-.5-.4-1.8-1-1.8-1 0 .9-.1 2 .2 3.1.3 1 1 2.1 2.4 2.7-.1.1-4.2-1.4-4.1-1.6.3-1.4.3-2.5.1-3.4-.1-.9-.3-1.5-.6-2s-1.3-1.4-1.3-1.4c-.3.8-.7 1.8-.8 2.9-.1.6.1 1.1.3 1.7.2.5.6 1.2 1.2 1.6 0 0-1-.6-1.9-1.3-.5-.3-.9-.7-1.2-1L15 37c1.3-2.5 1.8-4.2 1-6.4-.2-.3-.3-.4-.3-.4-1.1 1.2-3 3.2-1.5 6 0 0-.7-.9-1.3-1.8-.3-.4-.5-1-.7-1.3l-.3-.6c2.1-1.9 3-3.2 3.1-4.3.2-1.1-.1-2.1-.1-2.1-1.5.9-4 2.2-3.5 5.3l-.2-.6c-.1-.4-.2-.9-.4-1.5-.2-1.1-.3-2.2-.3-2.2 2.7-1 3.8-2.3 4.3-3.4s.4-2 .4-2c-1.7.5-4.4 1.1-4.8 4.1 0 0 0-1.1.1-2.2s.3-2.2.3-2.2c2.9-.3 4.3-1.2 5-1.9.4-.4.9-1.5.9-1.5-.9-.2-1.9-.3-3-.1-1.1.2-2.1.9-2.7 2.3 0 0 0-.2.1-.5s.2-.6.3-1c.3-.7.5-1.4.5-1.4.6-.2 1.4-.6 2.1-1.3.7-.7 1-1.8 1.7-3.9-2.4-.2-3.9 1.2-4.4 2.3-.6 1.2-.3 2.2-.1 2.7 0 0-.3.7-.6 1.5-.1.4-.2.8-.3 1.1-.1.3-.1.5-.1.5.2-1.6-.1-2.9-.5-4.1-.4-1.2-.9-2.3-1.1-3.4 0 0-.3.3-.7.9-.3.6-.7 1.4-.9 2.3-.3 1.8.4 4.1 3 5.3 0 0-.2 1.2-.3 2.3-.1 1.2 0 2.4 0 2.4-.5-3.2-2.6-4.7-3.9-6.4 0 0-.6 1.5-.4 3.2.2 1.8 1.4 3.8 4.3 4.3 0 0 .1 1.2.3 2.3.2 1.2.6 2.3.6 2.3-1.4-2.9-3.7-3.9-5.5-5.2 0 0-.2 1.5.5 3.2.7 1.6 2.4 3.5 5.4 3 0 0 .1.3.3.7.2.4.4 1 .8 1.4.7 1 1.4 1.9 1.4 1.9-2.3-2.2-4.9-2.3-7-3.1 0 0 .1.4.4 1 .3.6.7 1.4 1.3 2.1 1.4 1.3 3.6 2.3 6.2.8l.5.5c.3.3.8.7 1.3 1.1.5.4 1 .7 1.4 1 .3.2.6.3.6.4-.8-.2-1.4-.5-2.1-.6-.7-.1-1.4 0-1.9-.1-1.2 0-2.4.3-3.5.3 0 0 .2.3.7.8.5.4 1.1 1.1 1.9 1.4.9.4 1.9.6 2.9.5 1.1-.2 2.1-.7 3.1-1.8-.1.1 3.5 1.5 4.3 1.6h-2.1c-.7.1-1.3.3-1.9.5-1.2.4-2.2 1-3.2 1.4 0 0 .3.2.8.5s1.3.6 2.2.7c1.8.3 4-.3 5.3-2.9 0 0 .2 0 .5.1.3 0 .7.1 1.1.1l1.6.2c.2 0 .4-.2.4-.4.2.2 0 0-.2 0zm1.8 0s.8-.1 1.5-.2c.4-.1.8-.1 1.1-.1.3-.1.5-.1.5-.1.2-2.9 1.2-4.3 2-5.1.5-.4 1.8-1 1.8-1 0 .9.1 2-.2 3.1-.3 1-1 2.1-2.4 2.7 0 .1 4.2-1.4 4.1-1.6-.3-1.4-.3-2.5-.1-3.4.1-.9.3-1.5.6-2s1.3-1.4 1.3-1.4c.3.8.7 1.8.7 2.9.1.6-.1 1.1-.3 1.7-.2.5-.6 1.2-1.2 1.6 0 0 1-.6 1.9-1.3.5-.3.9-.7 1.2-1l.5-.5c-1.3-2.5-1.8-4.2-1-6.4.2-.3.3-.4.3-.4 1.1 1.2 3 3.2 1.5 6 0 0 .7-.9 1.3-1.8.3-.4.5-1 .7-1.3l.3-.6c-2.1-1.9-3-3.2-3.2-4.3-.2-1.1.1-2.1.1-2.1 1.5.9 4 2.2 3.5 5.3l.2-.6c.1-.4.2-.9.4-1.5.2-1.1.3-2.2.3-2.2-2.7-1-3.8-2.3-4.3-3.4s-.5-2-.5-2c1.7.5 4.4 1.1 4.8 4.1 0 0 0-1.1-.1-2.2s-.3-2.2-.3-2.2c-2.9-.3-4.2-1.2-5-1.9-.4-.4-.9-1.5-.9-1.5.9-.2 1.9-.3 3-.1 1 .2 2.1.9 2.7 2.3 0 0 0-.2-.1-.5s-.2-.6-.3-1c-.3-.7-.5-1.4-.5-1.4-.6-.2-1.4-.6-2.1-1.3-.7-.7-1-1.8-1.7-3.9 2.4-.2 3.9 1.2 4.4 2.3.6 1.2.3 2.2.1 2.7 0 0 .3.7.6 1.5.1.4.2.8.3 1.1.1.3.1.5.1.5-.2-1.6.1-2.9.5-4.1.4-1.2.9-2.3 1.1-3.4 0 0 .3.3.7.9.3.6.7 1.4.9 2.3.4 1.9-.3 4.2-2.9 5.4 0 0 .2 1.2.3 2.3.1 1.2 0 2.4 0 2.4.5-3.2 2.6-4.7 3.9-6.4 0 0 .6 1.5.4 3.2-.2 1.8-1.4 3.8-4.3 4.3 0 0-.1 1.2-.3 2.3-.2 1.2-.6 2.3-.6 2.3 1.4-2.9 3.7-3.9 5.5-5.2 0 0 .2 1.5-.5 3.2-.7 1.6-2.4 3.5-5.4 3 0 0-.1.3-.3.7-.2.4-.4 1-.8 1.4-.7 1-1.4 1.9-1.4 1.9 2.3-2.2 4.9-2.3 7-3.1 0 0-.1.4-.4 1-.3.6-.7 1.4-1.3 2.1-1.4 1.3-3.6 2.3-6.2.8l-.5.5c-.3.3-.8.7-1.3 1.1-.5.4-1 .7-1.4 1-.3.2-.6.3-.6.4.8-.2 1.4-.5 2.1-.6.7-.1 1.4 0 2-.1 1.2 0 2.4.3 3.5.3 0 0-.2.3-.7.8-.5.4-1.1 1.1-1.9 1.4-.9.4-1.9.6-2.9.5-1.1-.2-2.1-.7-3.1-1.8.1.1-3.5 1.5-4.3 1.6h2.1c.7.1 1.3.3 1.9.5 1.2.4 2.2 1 3.2 1.4 0 0-.3.2-.8.5s-1.3.6-2.2.7c-1.8.3-4-.3-5.3-2.9 0 0-.2 0-.5.1-.3 0-.7.1-1.1.1l-1.6.2c-.2 0-.4-.2-.4-.4-.1.1.1-.1.3-.1z"/><path class="bcvip-svg-icon bcvip-svg-icon-emblem" d="M29 12.7c-.1 0-.2 0-.3.1-1.9 1-7.1 3.2-9.4 4.1-.7.3-.8.4-.8.6-.1 2.5-.3 8.6 1.2 12.3 2 4.7 7.5 7 9.1 7.6h.4c1.6-.6 7.1-2.9 9-7.6 1.5-3.7 1.4-9.8 1.2-12.3 0-.2-.1-.4-.8-.6-2.2-.9-7.5-3-9.3-4.1-.1-.1-.2-.1-.3-.1z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-crackshot" xmlns="http://www.w3.org/2000/svg"><path class="bdst0" d="m97.3 9.6-3.1-3.1-3.6 2-36.2 31.7h-.8l-1.4-1.6 1.4-1.2 4.2-2 3.7-2.8-4.9-5.6-3.6 2.8-3.8 5.3-.4-.5-1.9 1.6.4.5-9.8 8.3-.5-.6-1.9 1.6.5.6-6.6 3.3-1.8 1.8 5.2 5.7 2.1-1.8 4-5.6 1.5 1.8-.5 1.6-1.1-.8-1.6 1.2.6.9-1.9 1.7 2.9 3.2-3.4 6.2-3.9.4-17 14 2.4 2.1-1.5 1.5-2.3-1.9-4.1 3.9 16.6 13.8 3.3-4.2-2.3-1.9 1.2-1.3 1.5 1.3L41 75.4l6 2.4 4-4-5.7-6-.4-2.8 3.3-4.3 2.3 2.4h6.3l3.7-3.2 1-5.7-3.2-3.6 22-19-3.1-4 16.9-14.1 3.2-3.9zM18.1 83.7l3 2.7-1.4 1.3-3.2-2.7 1.6-1.3zm6.2 7.9-2.4-2 1.3-1.3 2.3 2-1.2 1.3zm17.3-42-1-1.1 9.8-8.2 1.1 1.2-9.9 8.1zm17.3 5.6-.4 3.5-2.5 2.4-4.6.3-1.9-2.1.7-.9 1.3 1.4h3.4l.9-.8-2.8-.7-1.4-1.7.2-.3 4.6-4 2.5 2.9z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-ranger" xmlns="http://www.w3.org/2000/svg"><path class="best0" d="m76.8 32.6-.1-2.2 22.5-19.3-3.3-3.3-11.4 9.6-4.7-1.3-7.6 6.5-2.2-1-25.7 21.8-3.6-3.5.9-.7 6.5-3.9 2.7.2 1.2-1.1s-1.8-3.4-6.9-8l-1.2 1.3v2.1l-4.6 5.8-8.3 8-3.9 1.7-13.9 11.1-2.9.9s1 2.1 2.4 3.6c2 2 4 3.2 3.7 3l.8-2.6 13.1-11.7 2.5-3.1.2-.2 3.5 3.8-12.4 10.6 1.7 8.9-19 16.5L17 98.2l16.9-17 3.4 7.5 11.3-6.3-5-9.4 9.4-9.8-2.2-3.8 1.5.8 6.6 5.5 8.7-10.8c-7.7-4.6-9.6-8-9.6-8l5.2-2 13.6-12.3zm1.2-12 1.8.6-4.6 4-1-1.1 3.8-3.5zM17.5 89.1l-3.5-5 2.5-2.2 3.8 4.4-2.8 2.8zm8.1-4.2-4.4-7.3L29 71l3.5 7.3-6.9 6.6zm23.9-22.1-7.3 7.6-2.5-4.6 4.9-2.3-.3-2c-1.5.6-2.5-.1-3.2-.7l4.9-3.7.1.1 3.4 5.6z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-rpegg" xmlns="http://www.w3.org/2000/svg"><path class="bfst0" d="m78.1 48.5-5.1-.1.1-1.7 6.2-5.1 1.4-3.2.9 1.1 19.2-13.1s-.9-3.1-3.7-7l.2-1.8c.2-1.2-.7-2.3-1.9-2.4l-1.9-.2c-1.7-1.7-3.7-3.4-6.2-5L70.9 26.6l1.3 1.5-1.5.5-5.5-2.6-4.9 4.1.8 4.4-4.7 3.8-4-4.6.1-.1 1.4.3 7.4-6.9.6.7 4.2-3.4-5.3-6.3-4.2 3.4.4.6-7.8 6v1.5l-12.4 8.6 5.4 6.2 5.7-6 3.4 4.7-1.6-.4-3.7 2.8 1 1.3-22.3 19-1.4-.5-3.5 2.8.2 1.3-8.8 5.2-2.2-.3-3.9 3.5s3.4 11.5 14.7 18.2l4.4-3.5.3-2.2 6-7.5.6-.5 1.3.4 3.2-2.8-.1-1.4 2.9-2.5 11.1 11.6 7.1-6.2-10-12.6 9.5-8.2 8.3.2.2.3-2.1 2.1 5.1 6.8 1.8-1.7 5.8 9 6.5-6.1-4.2-10.8 5.2-5.7-4.6-6.1zm-1.4 2.6 2.5 3.6-3.2 3.4-2-2.5 2.5-1.9-.6-.7-3.1-.1.1-1.9 3.8.1zM63.2 31.2l2.4-2 1.4.7-.3.1-3.3 2.6-.2-1.4z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-scrambler" xmlns="http://www.w3.org/2000/svg"><path class="bgst0" d="M94.5 15.3c-.3-.6-.9-1.5-1.8-2.6-.9-1-1.6-1.8-2.2-2.3-.5-.4-1.1-.4-1.6-.1l-3.7 3-2.2-.6-3.1 2.2.5 2.2L46 44.6c-.2.2-.4.4-.7.6l-2.6-2.5-1.7 1.5 2.5 3c-5.2 6.5-10 17.3-10 17.3l-3.3.2L11.4 83l11.3 12.9L41 67.7l2.8 1.5.6-.2c7.9-2.4 9.5-7.5 9.5-7.7l.2-.7-3.9-5.1 10.5-6.8L85.1 28c.8-.7.9-1.8.3-2.7l-.7-1 9.4-7.5c.5-.3.7-1 .4-1.5zM44.1 66.1l-1.5-.8 2.5-3.8h3l.9-1-2.1-1.5 1.2-1.4 2.7 3.5c-.5 1.1-2.3 3.5-6.7 5z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-soldier" xmlns="http://www.w3.org/2000/svg"><path class="bhst0" d="m61.7 51.4.4-1.3 22.4-19.7-.2-1.8 14.6-12.7-3.3-3.3-4.3 3.6C86.7 13.9 83 8.7 83 8.7l-1.9 1.7c3.5 4 5.2 7.5 6.1 9.5l-.9.7-6.1-3-3.4 2.8-1.6-1-11.5 9.5.2 2.2-.5.4-3.6-1.1-5.3 4.8-1.3-.8-1.2 1.2 2.6 3.1-28 23.2.4 6.5-2.7 4.5-3.1-.2L7.1 85l10.5 12.1 14.8-23.3 1.3-.5 8.7 24.1 10.8-9.1-6.4-13.9 7.1-6.7-3-5c2.8 2.7 18.2 16.9 38.8 15.6L91 63.1s-17.8 1.3-29.3-11.7zm24.9-36.3c.2-.2.5-.2.8 0l1.6 1.2c.3.2.3.7 0 1l-.6.5c-.3.2-.7.2-.9-.2l-.9-1.7c-.3-.3-.2-.7 0-.8zM45.5 71.6 44 68.2l4.2-2.1-.5-.9-2.7-.7.9-2 1.4-.3 2.9 4.9-4.7 4.5z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-trihard" xmlns="http://www.w3.org/2000/svg"><path d="m94.3 7.4-2.8.5-1 3-12.1 11.8-1.1-.9-5 4.5 3.8 4.1.6 2.9-2 1.4-5.4-6.5-9-1-12 10.3-.5-.5 2-1.7-3.5-4.3-2.1 2-.7-.7-5.1 4.9.7.7-2 1.8 3.1 3.7 2.4-2 .6.6-6.2 5.2 1.8 1.9 7.9-6.8h1l1.1 1.2.2.7-.3.3.3 2.3-2 1.3-1.2-1.1-28.2 21.2 2.2 2.7-12.1 9.4v4.2l9.4 8.6 1.7-.6 6.2 6.1 5.2-4.6.6-14h2.9l1.5-1.4s2.9 3.2 6.7 6.1c3.8 2.9 10.3 8.1 10.3 8.1L58.3 81v-2.4l-2.7-.6s-8-4.8-11.6-9.1l1.1-1.1-1.1-2.6 7.4-6.5L59 70.5l3.4 1.1 9.5-8-5.7-15.9 1.9-1.4 1.5 1.1 2.3-1.8-1-1.9 1-.8 11.7 10.9 2.7-2.5L77.4 38l4.3-3.3-.7-6.2-.8-1.3.3-1.5L95 15.3l2.8-.5.5-2.9-4-4.5zm-37 31.2-4.3.6.8 2.3-1.8.5-1.1-.3-.9-1.3v-.9l11-9.6 2.3 1.5-.4 2.3-3.2-.1.9 2.2-4.2.4.9 2.4zm11.1 23.6-4.6 4.4-4.6-8 .8-2.4.9-.1-.1-1.6-1.7-2.5 4.3-3.8 5 14z"/></symbol><symbol viewBox="0 0 106 106" xml:space="preserve" id="ico-weapon-whipper" xmlns="http://www.w3.org/2000/svg"><path class="bjst0" d="m98 16.8-2.9-3.4c-.4-.4-1.1-.5-1.5-.1L90.4 16c-.3.3-.5.7-.3 1.1l-6.4 5.6-5.4-5.7-2-1-4-3.9-.7.5-.5 1.1-1.7-2.1-1 .8 1.7 2.1-1.2.2-1.8 1.4.2 1.1-1.1.8-1.1-.4-1.7 1.3.2 1.2-.9.9-1.1-.4-1.7 1.4.2 1.2-1 .8-1.2-.4-1.6 1.3.2 1.3-1.1.8-1.3-.4-1.7 1.4v1.3l-2.8-3.5-1.8 1.5 3.7 4.5-.8 1.2 1.8 8.1L7.8 78l16 16.3H26l18.4-16 10.5-.5 9.5-5.5 5.2-7.1v-7.4l9-6.2 2.1 4.1 5.3-4.2v-6.9l-3.7-6.2 3.7-3.2 3.9 4.2 4.1-3.3-4.7-6.1h-4l.8-2.2 7.6-6.6c.3.1.7 0 1-.2l3.2-2.7c.4-.4.5-1.1.1-1.5zM58.6 66.1l-6.2 4.5-6.6-7.3 10.6-9c1.5 1.9 4.6 4.9 4.6 4.9l-2.4 6.9zm-.8-29.5-.6-2.3 14.4-12.1 3 .5-16.8 13.9zM74.4 50l-4.1-3.3-.8-3.3 5.5-4.6 4.4 6.2-5 5z"/></symbol><symbol viewBox="0 0 73.59 154.88" class="bkicon-spatula" id="ico_spatula"><path d="M63.08 0H10.51C4.73 0 0 5.15 0 11.44V57.2c0 6.29 4.73 11.44 10.51 11.44h21.03v21.92c0 2.59-.95 5.07-2.63 6.9s-2.63 4.31-2.63 6.9v40.76c0 5.39 4.02 9.76 8.97 9.76h3.09c4.95 0 8.97-4.37 8.97-9.76v-40.76c0-2.59-.95-5.07-2.63-6.9s-2.63-4.31-2.63-6.9V68.64h21.03c5.78 0 10.51-5.15 10.51-11.44V11.44C73.59 5.15 68.86 0 63.08 0ZM42.05 17.16v34.32c0 3.16-2.35 5.72-5.26 5.72-2.9 0-5.26-2.56-5.26-5.72V17.16c0-3.16 2.35-5.72 5.26-5.72 2.9 0 5.26 2.56 5.26 5.72ZM57.82 57.2c-2.9 0-5.26-2.56-5.26-5.72V17.16c0-3.16 2.35-5.72 5.26-5.72 2.9 0 5.26 2.56 5.26 5.72v34.32c0 3.16-2.35 5.72-5.26 5.72ZM21.03 17.16v34.32c0 3.16-2.35 5.72-5.26 5.72-2.9 0-5.26-2.56-5.26-5.72V17.16c0-3.16 2.35-5.72 5.26-5.72 2.9 0 5.26 2.56 5.26 5.72Z" style="stroke-width:0" data-name="Layer 1"/></symbol><symbol viewBox="0 0 21.95 19.37" id="ico_stampArrow" xmlns="http://www.w3.org/2000/svg"><path d="M21.69 10.34 11.61.26a.9.9 0 0 0-1.27 0L.26 10.34c-.57.57-.16 1.53.63 1.53h4.08v6.6c0 .5.4.9.9.9h10.19c.5 0 .9-.4.9-.9v-6.6h4.08c.8 0 1.2-.97.63-1.53Z" style="stroke-width:0" data-name="Layer 1"/></symbol><symbol viewBox="0 0 38.919 34.476" id="ico_watchAd" xmlns="http://www.w3.org/2000/svg"><path d="M0 12.44v17.55a4.487 4.487 0 0 0 4.487 4.486h29.945a4.487 4.487 0 0 0 4.487-4.487V12.44H0Zm25.075 11.533-7.18 4.788a1.313 1.313 0 0 1-2.042-1.093v-9.575A1.313 1.313 0 0 1 17.895 17l7.18 4.788c.78.52.78 1.666 0 2.185ZM5.933 9.774h6.368L22.075 0h-6.368L5.933 9.774zM34.316 0h-6.368l-9.774 9.774h6.368L34.316 0zM9.834 0H4.487A4.487 4.487 0 0 0 0 4.487v5.287h.06L9.834 0Zm20.581 9.774h8.504V4.487c0-.914-.275-1.763-.744-2.473l-7.76 7.76Z" style="fill:#fff"/></symbol></svg>		<!-- Ads -->
+		<div id="gameAdContainer" class="hideme">
+</div>
+
+<div id="shellshockers_titlescreen"></div>
+<div id="shellshockers_chicken_nugget_banner"></div>
+<div id="shellshockers_respawn_banner-sh"></div>
+<div id="shellshockers_respawn_banner_2-sh"></div>
+<div id="shellshockers_respawn_banner_3-sh"></div>
+<div id="shellshockers_respawn_banner"></div>
+<div id="shellshockers_respawn_banner-new"></div>
+<div id="ShellShockers_LoadingScreen_HouseAds"></div>
+<div id="shellshock-io_728x90_HP"></div>
+
+<div id="videoAdContainer">
+    <div id="preroll"></div>
+</div>
+
+<!-- <div class="video_ad_wrapper">
+    <video id="asc_video_ad" class="video-js vjs-default-skin" controls preload="auto" width="640" height="360" muted="true" style="display: none;">
+        <source src="video/tiny.mp4" type="video/mp4" />
+    </video>
+</div> -->
+		<div id="ss_background"></div>
+
+		<div class="canvas-wrapper gameCanvas">
+			<canvas id="canvas"></canvas>
+		</div>
+
+		<!-- Instantiate the Vue instance -->
+		<div id="app-mount"></div>
+
+
+
+<script>
+    var vueApp;
+
+        if (typeof window.buildVueData !== 'function') {
+        throw new Error(
+            'js/home.js did not expose window.buildVueData. ' +
+            'The home bundle is missing, stale, or returned non-200. ' +
+            'Rebuild with compile.sh and confirm game/home/js/home.js exists.'
+        );
+    }
+
+    var vueData = window.buildVueData();
+</script>
+
+<!-- Shared tags must come before the screen tags -->
+
+
+
+
+<script>
+        const PerformanceTracker = {
+        marks: {},
+        mark(name) {
+            this.marks[name] = performance.now();
+        },
+        measure(start, end) {
+            return this.marks[end] - this.marks[start];
+        }
+    };
+
+    // A top-level const is a lexical binding, not a window property, so methods
+    // moving into game/src/home cannot see it. Mirror it (card 2592).
+    window.PerformanceTracker = PerformanceTracker;
+
+
+    function startVue(languageCode, locData) {
+
+        vueData.extern = extern;
+        vueData.loc = locData;
+
+        extern.GameOptions.init();
+
+                        if (typeof window.buildVueApp !== 'function') {
+            throw new Error(
+                'js/home.js did not load: window.buildVueApp is undefined. ' +
+                'The home bundle is missing, stale, or returned non-200. ' +
+                'Rebuild with compile.sh and confirm game/home/js/home.js exists.'
+            );
+        }
+
+                vueApp = window.buildVueApp(languageCode);
+    }
+</script>
+                		<div id="ad-block-test" class="adsbygoogle"></div>
+		<div id="ublock-test" style="display:none;">
+	</body>
+</html>
