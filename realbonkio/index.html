@@ -2,6 +2,16 @@
 <html>
 <head>
 <base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/">
+<link crossorigin="anonymous" rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/roomlist.css">
+<script>
+(() => {
+  const style = document.currentScript.previousElementSibling;
+  if (style.sheet?.cssRules.length) return;
+  const base = document.querySelector('base');
+  base.href = base.href.replace('https://cdn.jsdelivr.net/', 'https://fastly.jsdelivr.net/');
+  style.href = style.href.replace('https://cdn.jsdelivr.net/', 'https://fastly.jsdelivr.net/');
+})();
+</script>
 <script>
 window.BONK_HTTPS_RELAYS = {"http://78.154.103.13:17764": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "http://78.154.103.34:16107": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "http://78.154.103.10:17482": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "http://78.154.103.51:12471": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "http://78.154.103.35:15478": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4"};
 window.BONK_PROXY_ORIGINS = ["https://bonk.caselandon30.workers.dev", "http://78.154.103.13:17764", "http://78.154.103.34:16107", "http://78.154.103.10:17482", "http://78.154.103.51:12471", "http://78.154.103.35:15478"];
@@ -424,14 +434,8 @@ window.BONK_WS_ORIGIN = "";
 <script>window.BONK_LNGTD = true;</script>
 
 
-	<link rel="icon" 
-      type="image/png" 
-      href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/favicon-16x16.png"
-	  sizes="16x16">
-	<link rel="icon" 
-	      type="image/png" 
-	      href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/favicon-32x32.png"
-		  sizes="32x32">
+	<script>document.write("\u003clink rel=\"icon\" \n      type=\"image/png\" \n      href=\"graphics/tt/favicon-16x16.png\"\n\t  sizes=\"16x16\">")</script>
+	<script>document.write("\u003clink rel=\"icon\" \n\t      type=\"image/png\" \n\t      href=\"graphics/tt/favicon-32x32.png\"\n\t\t  sizes=\"32x32\">")</script>
 
 	<!-- Global site tag (gtag.js) - Google Analytics -->
 	<script async src="https://www.googletagmanager.com/gtag/js?id=UA-47882935-5"></script>
@@ -451,10 +455,10 @@ window.BONK_WS_ORIGIN = "";
 	<meta charset="utf-8">
 	<title>bonk.io - Official Site: Play Bonk Here!</title>
 
-	<link rel="preload" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptmed.otf" as="font" crossorigin="anonymous" />
-	<link rel="preload" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptbook.otf" as="font" crossorigin="anonymous" />
-	<link rel="preload" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptbook_fixed_5.otf" as="font" crossorigin="anonymous" />
-	<link rel="preload" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptb.otf" as="font" crossorigin="anonymous" />
+	<script>document.write("\u003clink rel=\"preload\" href=\"fonts/fptmed.otf\" as=\"font\" crossorigin=\"anonymous\" />")</script>
+	<script>document.write("\u003clink rel=\"preload\" href=\"fonts/fptbook.otf\" as=\"font\" crossorigin=\"anonymous\" />")</script>
+	<script>document.write("\u003clink rel=\"preload\" href=\"fonts/fptbook_fixed_5.otf\" as=\"font\" crossorigin=\"anonymous\" />")</script>
+	<script>document.write("\u003clink rel=\"preload\" href=\"fonts/fptb.otf\" as=\"font\" crossorigin=\"anonymous\" />")</script>
 
     <script>
 
@@ -531,20 +535,20 @@ window.BONK_WS_ORIGIN = "";
 
 
 
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/roomlist.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/checkbox.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/maploadwindow.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/leveleditor.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/newbonklobby.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/ingamechat.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/simplemenu.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/pagelayout.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/skineditor.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/mapeditor.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/prettymenu.css">
-<link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/classicactive.css" id="classicoverridecss">
 
-<link href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/colorpicker/color-picker.css" rel="stylesheet">
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/checkbox.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/maploadwindow.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/leveleditor.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/newbonklobby.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/ingamechat.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/simplemenu.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/pagelayout.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/skineditor.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/mapeditor.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/prettymenu.css\">")</script>
+<script>document.write("\u003clink rel=\"stylesheet\" type=\"text/css\" href=\"css/classicactive.css\" id=\"classicoverridecss\">")</script>
+
+<script>document.write("\u003clink href=\"js/colorpicker/color-picker.css\" rel=\"stylesheet\">")</script>
 
 
 
@@ -561,36 +565,36 @@ window.BONK_WS_ORIGIN = "";
 
 	@font-face {
 	  font-family: futurept_light;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptl.otf");
+	  src: url("fonts/fptl.otf");
 	}
 	@font-face {
 	  font-family: futurept_book;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptbook.otf");
+	  src: url("fonts/fptbook.otf");
 	}
 	@font-face {
 	  font-family: futurept_demi;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/futurapt_demi.otf");
+	  src: url("fonts/futurapt_demi.otf");
 	}
 	@font-face {
 	  font-family: futurept_medium;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptmed.otf");
+	  src: url("fonts/fptmed.otf");
 	}
 	@font-face{
 		font-family: futurept_b1;
-		src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/futurept_7a255.otf");
+		src: url("fonts/futurept_7a255.otf");
 	}
 	@font-face{
 		font-family: futurept_bold;
-		src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptb.otf");
+		src: url("fonts/fptb.otf");
 	}
 	@font-face {
 	  font-family: futurept_demi_oblique;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptdo.otf");
+	  src: url("fonts/fptdo.otf");
 	}
 
 	@font-face {
 	  font-family: futurept_medium_oblique;
-	  src: url("https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptmo.otf");
+	  src: url("fonts/fptmo.otf");
 	}
 
 	
@@ -695,21 +699,21 @@ window.BONK_WS_ORIGIN = "";
 
 	<div id="gamethumbbox">
 		<a href="https://hitbox.io" target="blank">
-			<img src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/hitboxicon2x.png" width="140px" height="90px" class="shake">
+			<script>document.write("\u003cimg src=\"graphics/tt/hitboxicon2x.png\" width=\"140px\" height=\"90px\" class=\"shake\">")</script>
 			<span class="thumbbox_name">hitbox.io</span>
 			<span id="header_heav_playercount" class="thumbbox_count">(? online)</span>
 		</a>
 	</div>
 	<div id="gamethumbbox">
 		<a href="https://bonk.io" target="blank">
-			<img src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/bonkgameicon3.png" class="shake">
+			<script>document.write("\u003cimg src=\"graphics/tt/bonkgameicon3.png\" class=\"shake\">")</script>
 			<span class="thumbbox_name">bonk.io</span>
 			<span id="header_bonk_playercount" class="thumbbox_count">(? online)</span>
 		</a>
 	</div>
 	<div id="gamethumbbox" style="display: none;">
 		<a href="https://supercarstadium.com" target="blank">
-			<img src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/caricon.png" class="shake">
+			<script>document.write("\u003cimg src=\"graphics/tt/caricon.png\" class=\"shake\">")</script>
 			<span class="thumbbox_name">Supercar Stadium</span>
 			<span id="header_car_playercount" class="thumbbox_count">(? online)</span>
 		</a>
@@ -722,6 +726,16 @@ window.BONK_WS_ORIGIN = "";
 <iframe id="maingameframe" srcdoc="&lt;html&gt;
 &lt;head&gt;
 &lt;base href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/&quot;&gt;
+&lt;link crossorigin=&quot;anonymous&quot; rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/roomlist.css&quot;&gt;
+&lt;script&gt;
+(() =&gt; {
+  const style = document.currentScript.previousElementSibling;
+  if (style.sheet?.cssRules.length) return;
+  const base = document.querySelector(&#x27;base&#x27;);
+  base.href = base.href.replace(&#x27;https://cdn.jsdelivr.net/&#x27;, &#x27;https://fastly.jsdelivr.net/&#x27;);
+  style.href = style.href.replace(&#x27;https://cdn.jsdelivr.net/&#x27;, &#x27;https://fastly.jsdelivr.net/&#x27;);
+})();
+&lt;/script&gt;
 &lt;script&gt;
 window.BONK_HTTPS_RELAYS = {&quot;http://78.154.103.13:17764&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0&quot;, &quot;http://78.154.103.34:16107&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1&quot;, &quot;http://78.154.103.10:17482&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2&quot;, &quot;http://78.154.103.51:12471&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3&quot;, &quot;http://78.154.103.35:15478&quot;: &quot;https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4&quot;};
 window.BONK_PROXY_ORIGINS = [&quot;https://bonk.caselandon30.workers.dev&quot;, &quot;http://78.154.103.13:17764&quot;, &quot;http://78.154.103.34:16107&quot;, &quot;http://78.154.103.10:17482&quot;, &quot;http://78.154.103.51:12471&quot;, &quot;http://78.154.103.35:15478&quot;];
@@ -1143,20 +1157,20 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 &lt;/script&gt;
 
 
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/roomlist.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/checkbox.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/maploadwindow.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/leveleditor.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/newbonklobby.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/ingamechat.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/simplemenu.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/pagelayout.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/skineditor.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/mapeditor.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/prettymenu.css&quot;&gt;
-	&lt;link rel=&quot;stylesheet&quot; type=&quot;text/css&quot; href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/css/classicactive.css&quot; id=&quot;classicoverridecss&quot;&gt;
 
-	&lt;link href=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/colorpicker/color-picker.css&quot; rel=&quot;stylesheet&quot;&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/checkbox.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/maploadwindow.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/leveleditor.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/newbonklobby.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/ingamechat.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/simplemenu.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/pagelayout.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/skineditor.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/mapeditor.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/prettymenu.css\&quot;&gt;&quot;)&lt;/script&gt;
+	&lt;script&gt;document.write(&quot;\u003clink rel=\&quot;stylesheet\&quot; type=\&quot;text/css\&quot; href=\&quot;css/classicactive.css\&quot; id=\&quot;classicoverridecss\&quot;&gt;&quot;)&lt;/script&gt;
+
+	&lt;script&gt;document.write(&quot;\u003clink href=\&quot;js/colorpicker/color-picker.css\&quot; rel=\&quot;stylesheet\&quot;&gt;&quot;)&lt;/script&gt;
 
 
 	&lt;style&gt;
@@ -1164,27 +1178,27 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
 	@font-face {
 	  font-family: futurept_light;
-	  src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptl.otf&quot;);
+	  src: url(&quot;fonts/fptl.otf&quot;);
 	}
 	@font-face {
 	  font-family: futurept_book;
-	  src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptbook.otf&quot;);
+	  src: url(&quot;fonts/fptbook.otf&quot;);
 	}
 	@font-face {
 	  font-family: futurept_book_fixed;
-	  src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptbook_fixed_5.otf&quot;);
+	  src: url(&quot;fonts/fptbook_fixed_5.otf&quot;);
 	}
 	@font-face {
 	  font-family: futurept_medium;
-	  src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptmed.otf&quot;);
+	  src: url(&quot;fonts/fptmed.otf&quot;);
 	}
 	@font-face{
 		font-family: futurept_b1;
-		src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/futurept_7a255.otf&quot;);
+		src: url(&quot;fonts/futurept_7a255.otf&quot;);
 	}
 	@font-face{
 		font-family: futurept_bold;
-		src: url(&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/fonts/fptb.otf&quot;);
+		src: url(&quot;fonts/fptb.otf&quot;);
 	}
 
 	
@@ -1830,7 +1844,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 						
 						&lt;div id=&quot;mapeditor_colorpicker_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
 						&lt;div id=&quot;mapeditor_colorpicker_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
-						&lt;image src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;mapeditor_colorpicker_crosshaircache&quot;&gt;
+						&lt;image src=&quot;graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;mapeditor_colorpicker_crosshaircache&quot;&gt;
 
 					&lt;/div&gt;
 
@@ -1884,7 +1898,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 				&lt;/div&gt;
 
 				&lt;div class=&quot;dropdown-container buttonShadow&quot; id=&quot;maploadtypedropdown&quot;&gt;
-					&lt;img class=&quot;dropdown-arrow&quot; id = &quot;maploadtypedropdownarrow&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/dropdownarrow_light.png&quot;&gt;
+					&lt;script&gt;document.write(&quot;\u003cimg class=\&quot;dropdown-arrow\&quot; id = \&quot;maploadtypedropdownarrow\&quot; src=\&quot;graphics/dropdownarrow_light.png\&quot;&gt;&quot;)&lt;/script&gt;
 					&lt;div class=&quot;dropdown-title dropdown_classic&quot; id=&quot;maploadtypedropdowntitle&quot;&gt;Select...&lt;/div&gt;
 					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption11&quot;&gt;PICKS&lt;/div&gt;
 					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;maploadtypedropdownoption8&quot;&gt;HOT&lt;/div&gt;
@@ -2174,7 +2188,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 				&lt;div id=&quot;skineditor_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
 				&lt;div id=&quot;skineditor_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
 				&lt;div class=&quot;dropdown-container buttonShadow&quot; id=&quot;skineditor_previewbox_teamdropdown&quot;&gt;
-					&lt;img class=&quot;dropdown-arrow&quot; id = &quot;skineditor_previewbox_teamdropdown_arrow&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/dropdownarrow_light.png&quot;&gt;
+					&lt;script&gt;document.write(&quot;\u003cimg class=\&quot;dropdown-arrow\&quot; id = \&quot;skineditor_previewbox_teamdropdown_arrow\&quot; src=\&quot;graphics/dropdownarrow_light.png\&quot;&gt;&quot;)&lt;/script&gt;
 					&lt;div class=&quot;dropdown-title dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_title&quot;&gt;FREE FOR ALL&lt;/div&gt;
 					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option1&quot;&gt;FREE FOR ALL&lt;/div&gt;
 					&lt;div class=&quot;dropdown-option dropdown_classic&quot; id=&quot;skineditor_previewbox_teamdropdown_option2&quot;&gt;RED TEAM&lt;/div&gt;
@@ -2244,7 +2258,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 				
 				&lt;div id=&quot;skineditor_colorpicker_cancelbutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Cancel&lt;/div&gt;
 				&lt;div id=&quot;skineditor_colorpicker_savebutton&quot; class=&quot;brownButton brownButton_classic buttonShadow&quot;&gt;Save&lt;/div&gt;
-				&lt;image src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;skineditor_colorpicker_crosshaircache&quot;&gt;
+				&lt;image src=&quot;graphics/mapedtior_colorpicker_crosshair.png&quot; style=&quot;display:none;&quot; id=&quot;skineditor_colorpicker_crosshaircache&quot;&gt;
 
 			&lt;/div&gt;
 
@@ -2258,20 +2272,20 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
 			&lt;div id=&quot;quickPlayWindowModeContainer&quot;&gt;
 				&lt;div id=&quot;quickPlayWindow_ClassicButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
-					&lt;img src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/thumb_classic_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;script&gt;document.write(&quot;\u003cimg src=\&quot;graphics/thumb_classic_nb.jpg\&quot; class=\&quot;quickPlayWindowModeThumb\&quot;&gt;&quot;)&lt;/script&gt;
 					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Classic&lt;/span&gt;
 					&lt;span id=&quot;quickPlayWindow_ClassicPlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
 					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;The original Quick Play. A selection of some of the best classic maps combined with new ones too.&lt;/span&gt;
 
 				&lt;/div&gt;
 				&lt;div id=&quot;quickPlayWindow_ArrowsButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
-					&lt;img src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/thumb_arrows_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;script&gt;document.write(&quot;\u003cimg src=\&quot;graphics/thumb_arrows_nb.jpg\&quot; class=\&quot;quickPlayWindowModeThumb\&quot;&gt;&quot;)&lt;/script&gt;
 					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Arrows&lt;/span&gt;
 					&lt;span id=&quot;quickPlayWindow_ArrowsPlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
 					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;Use the special key to charge up and fire arrows at your opponents. You can&#x27;t aim and move at the same time! A static map rotation of simple, balanced maps.&lt;/span&gt;
 				&lt;/div&gt;
 				&lt;div id=&quot;quickPlayWindow_GrappleButton&quot; class=&quot;quickPlayWindowModeDiv&quot;&gt;
-					&lt;img src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/thumb_grapple_nb.jpg&quot; class=&quot;quickPlayWindowModeThumb&quot;&gt;
+					&lt;script&gt;document.write(&quot;\u003cimg src=\&quot;graphics/thumb_grapple_nb.jpg\&quot; class=\&quot;quickPlayWindowModeThumb\&quot;&gt;&quot;)&lt;/script&gt;
 					&lt;span class=&quot;quickPlayWindowText1&quot;&gt;Grapple&lt;/span&gt;
 					&lt;span id=&quot;quickPlayWindow_GrapplePlayerCount&quot; class=&quot;quickPlayWindowText2&quot;&gt;? players online&lt;/span&gt;
 					&lt;span class=&quot;quickPlayWindowText3&quot;&gt;Use the special key to swing around the map, but if an enemy touches you while you&#x27;re on your grapple you&#x27;ll be knocked off. Static map rotation.&lt;/span&gt;
@@ -2792,30 +2806,30 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
 	}
 &lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/Tween.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/Tween.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/SafeTrig.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/SafeTrig.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/timesync.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/timesync.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jquery-3.3.1.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jquery-3.3.1.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment-timezone-with-data-10-year-range.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment-timezone-with-data-10-year-range.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pako.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pako.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.spatial.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.spatial.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/colorpicker/color-picker.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/colorpicker/color-picker.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/anime.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/anime.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jQuery-FontSpy.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jQuery-FontSpy.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;js/Tween.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/Tween.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;js/SafeTrig.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/SafeTrig.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;js/timesync.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/timesync.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/jquery-3.3.1.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jquery-3.3.1.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/moment.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/moment-timezone-with-data-10-year-range.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/moment-timezone-with-data-10-year-range.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pako.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pako.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/howler.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/howler.spatial.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/howler.spatial.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/colorpicker/color-picker.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/colorpicker/color-picker.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/anime.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/anime.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/jQuery-FontSpy.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/jQuery-FontSpy.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
 
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/long.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/long.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/bytebuffer.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/bytebuffer.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/PSON.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/PSON.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64js.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64js.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64ArrayBuffer.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64ArrayBuffer.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pson/long.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/long.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pson/bytebuffer.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/bytebuffer.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pson/PSON.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/PSON.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pson/base64js.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64js.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/pson/base64ArrayBuffer.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pson/base64ArrayBuffer.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
 
-&lt;script onerror=&quot;this.dataset.retry=1&quot; type=&quot;text/javascript&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/lz-string.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/lz-string.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-legacy-540.min.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-legacy-540.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-filters-311.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-filters-311.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/GameResources.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/GameResources.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
-&lt;script onerror=&quot;this.dataset.retry=1&quot; data-main=&quot;js/alpha2s&quot; src=&quot;https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/require.js&quot;&gt;&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript data-main=\&quot;js/alpha2s\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/require.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; type=\&quot;text/javascript\&quot; src=\&quot;js/lz-string.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript type=\&quot;text/javascript\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/lz-string.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;js/pixi-legacy-540.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-legacy-540.min.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;js/pixi-filters-311.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/pixi-filters-311.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; src=\&quot;GameResources.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/GameResources.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
+&lt;script&gt;document.write(&quot;\u003cscript onerror=\&quot;this.dataset.retry=1\&quot; data-main=\&quot;js/alpha2s\&quot; src=\&quot;js/require.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;&lt;script&gt;if(document.currentScript.previousElementSibling.dataset.retry)document.write(&quot;\u003cscript data-main=\&quot;js/alpha2s\&quot; src=\&quot;https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/js/require.js\&quot;&gt;\u003c/script&gt;&quot;)&lt;/script&gt;
 
 
 
@@ -2847,13 +2861,13 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
 
 		<p class="descriptionsubtitle">What's Bonk.io?</p>
 
-			<img src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/bonkthumb1.jpg" class="descriptionthumbl">
+			<script>document.write("\u003cimg src=\"graphics/tt/bonkthumb1.jpg\" class=\"descriptionthumbl\">")</script>
 
 			<p class="descriptionpara">Bonk is a multiplayer physics game, for up to eight players at once. Push your opponents off the edge of the level, the last man standing wins!</p>
 
 			<p class="descriptionpara">Battle your friends or anyone from anywhere in the world in last man standing or team based matches. Bonk.io is a game of strategy as well as raw skill, position yourself carefully, and dodging an incoming collision can be as effective as smashing into your enemies!</p>
 
-			<img src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@14a133dfe8ec3605b63d747c4044a903f615744d/realbonkio/graphics/tt/bonkthumb2.jpg" class="descriptionthumbr">
+			<script>document.write("\u003cimg src=\"graphics/tt/bonkthumb2.jpg\" class=\"descriptionthumbr\">")</script>
 
 			<p class="descriptionpara">Use the arrow keys to move, and hold X to make yourself heavier. When you are heavy, you have much more momentum, so you will bash enemies much further, and you are much harder to push around. But you will also be much less maneuverable!</p>
 

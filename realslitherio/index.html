@@ -8,16 +8,23 @@ window.SLITHER_RELAY_ORIGIN = "https://bonk-wisp-gateway.caselandon30.workers.de
 window.SLITHER_DIRECT = false;
 window.GAME_PROXY_ORIGINS = ["https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4", "https://slither-proxy.caselandon30.workers.dev"];
 (() => {
-const base = "https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/";
+const primary = document.baseURI;
+const backup = primary.replace('https://cdn.jsdelivr.net/', 'https://fastly.jsdelivr.net/');
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (image instanceof HTMLImageElement && image.src.startsWith(primary)) {
+    image.src = backup + image.src.slice(primary.length);
+  }
+}, true);
 const roots = new Set(["asset", "assets", "components", "css", "data", "fonts", "img", "js", "language", "maps", "models", "pkg", "rust", "s", "s2", "sound", "styles"]);
 const map = value => {
   if (typeof value !== 'string' && !(value instanceof URL)) return value;
   const raw = String(value);
   const clean = raw.replace(/^\.\//, '').replace(/^\//, '');
-  if (roots.has(clean.split('/')[0])) return base + clean;
+  if (roots.has(clean.split('/')[0])) return document.baseURI + clean;
   try {
     const url = new URL(raw, document.baseURI);
-    if (url.origin === location.origin && roots.has(url.pathname.split('/')[1])) return base + url.pathname.slice(1) + url.search + url.hash;
+    if (url.origin === location.origin && roots.has(url.pathname.split('/')[1])) return document.baseURI + url.pathname.slice(1) + url.search + url.hash;
   } catch {}
   return value;
 };
@@ -775,7 +782,7 @@ function getData (u, o) {
 
 <!--<script src="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/pixi.min.js"></script>-->
 
-<script onerror="this.dataset.retry=1" type='text/javascript' src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/game1107249518.js'></script><script>if(document.currentScript.previousElementSibling.dataset.retry)document.write("\u003cscript type='text/javascript' src='https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/game1107249518.js'>\u003c/script>")</script>
+<script onerror="this.dataset.retry=1" type='text/javascript' src='https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/game1107249518.js'></script><script>if(document.currentScript.previousElementSibling.dataset.retry){document.querySelector("base").href=document.baseURI.replace("https://cdn.jsdelivr.net/","https://fastly.jsdelivr.net/");document.write("\u003cscript type='text/javascript' src='https://fastly.jsdelivr.net/gh/ajtabjs/wl-main@2da06bf9e214b4038213f32d9acac398e44af36d/realslitherio/s/game1107249518.js'>\u003c/script>")}</script>
 
 
 
