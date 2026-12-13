@@ -149,7 +149,7 @@ window.BONK_WS_ORIGIN = "";
   const nativeFetch = window.fetch.bind(window);
   const gatewayError = status => [502, 503, 504, 526].includes(status);
 
-  const fetchAttempt = (input, init, candidates, attempt) => {
+  const fetchAttempt = (input, init, candidates, attempt, regionError = null) => {
     const pick = candidates[attempt];
     const credentials = pick.credentials || 'include';
     let promise;
@@ -183,13 +183,14 @@ window.BONK_WS_ORIGIN = "";
     return Promise.race([promise, deadline]).finally(() => clearTimeout(timeout)).then((response) => {
       const retryable = gatewayError(response.status) && (response.status !== 526 || pick.handshake);
       if (retryable && attempt + 1 < candidates.length) {
-        return fetchAttempt(input, init, candidates, attempt + 1);
+        return fetchAttempt(input, init, candidates, attempt + 1, pick.handshake ? response : null);
       }
       if (retryable && !pick.optional && !pick.handshake) proxiesFailed();
       if (!gatewayError(response.status) && !pick.optional && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) => {
-      if (attempt + 1 < candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
+      if (attempt + 1 < candidates.length) return fetchAttempt(input, init, candidates, attempt + 1, regionError);
+      if (regionError) return regionError;
       if (pick.idx >= 0 && !pick.optional) proxiesFailed();
       throw error;
     });
@@ -250,10 +251,13 @@ window.BONK_WS_ORIGIN = "";
       this.addEventListener('error', event => {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
-        else proxiesFailed();
+        else if (!state.regionFailed) proxiesFailed();
       }, true);
       this.addEventListener('load', event => {
-        if (pendingRetry() && failedHandshake()) retry(event);
+        if (pendingRetry() && failedHandshake()) {
+          state.regionFailed = true;
+          retry(event);
+        }
       }, true);
     }
     if (state && state.candidates.length) {
@@ -812,7 +816,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
   const nativeFetch = window.fetch.bind(window);
   const gatewayError = status =&gt; [502, 503, 504, 526].includes(status);
 
-  const fetchAttempt = (input, init, candidates, attempt) =&gt; {
+  const fetchAttempt = (input, init, candidates, attempt, regionError = null) =&gt; {
     const pick = candidates[attempt];
     const credentials = pick.credentials || &#x27;include&#x27;;
     let promise;
@@ -846,13 +850,14 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     return Promise.race([promise, deadline]).finally(() =&gt; clearTimeout(timeout)).then((response) =&gt; {
       const retryable = gatewayError(response.status) &amp;&amp; (response.status !== 526 || pick.handshake);
       if (retryable &amp;&amp; attempt + 1 &lt; candidates.length) {
-        return fetchAttempt(input, init, candidates, attempt + 1);
+        return fetchAttempt(input, init, candidates, attempt + 1, pick.handshake ? response : null);
       }
       if (retryable &amp;&amp; !pick.optional &amp;&amp; !pick.handshake) proxiesFailed();
       if (!gatewayError(response.status) &amp;&amp; !pick.optional &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       return response;
     }, (error) =&gt; {
-      if (attempt + 1 &lt; candidates.length) return fetchAttempt(input, init, candidates, attempt + 1);
+      if (attempt + 1 &lt; candidates.length) return fetchAttempt(input, init, candidates, attempt + 1, regionError);
+      if (regionError) return regionError;
       if (pick.idx &gt;= 0 &amp;&amp; !pick.optional) proxiesFailed();
       throw error;
     });
@@ -913,10 +918,13 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       this.addEventListener(&#x27;error&#x27;, event =&gt; {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
-        else proxiesFailed();
+        else if (!state.regionFailed) proxiesFailed();
       }, true);
       this.addEventListener(&#x27;load&#x27;, event =&gt; {
-        if (pendingRetry() &amp;&amp; failedHandshake()) retry(event);
+        if (pendingRetry() &amp;&amp; failedHandshake()) {
+          state.regionFailed = true;
+          retry(event);
+        }
       }, true);
     }
     if (state &amp;&amp; state.candidates.length) {
