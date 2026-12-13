@@ -110,11 +110,12 @@ window.BONK_WS_ORIGIN = "";
       if (x.protocol !== 'https:') return [];
       // On a pure static host there is no relay to call: load lngtd directly
       // over https, which is valid from both http:// and https:// pages.
-      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: 'omit' }];
+      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: 'omit', optional: true }];
       const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
       return origins.map((origin, idx) => ({
         url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
         idx,
+        optional: true,
         credentials: 'include',
       }));
     }
@@ -280,7 +281,7 @@ window.BONK_WS_ORIGIN = "";
       const onFailure = event => {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
-        else if (!state.regionFailed) proxiesFailed();
+        else if (!state.regionFailed && !state.candidates[state.attempt].optional) proxiesFailed();
       };
       this.addEventListener('error', onFailure, true);
       if (maps) this.addEventListener('timeout', onFailure, true);
@@ -294,7 +295,7 @@ window.BONK_WS_ORIGIN = "";
     if (state && state.candidates.length) {
       this.addEventListener('load', () => {
         const pick = state.candidates[state.attempt];
-        if (xhrState.get(this) === state && !gatewayError(this.status) && pick && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+        if (xhrState.get(this) === state && !gatewayError(this.status) && !pick.optional && pick.idx >= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
@@ -855,11 +856,12 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       if (x.protocol !== &#x27;https:&#x27;) return [];
       // On a pure static host there is no relay to call: load lngtd directly
       // over https, which is valid from both http:// and https:// pages.
-      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: &#x27;omit&#x27; }];
+      if (!HAS_RELAY) return [{ url: x.href, idx: -1, credentials: &#x27;omit&#x27;, optional: true }];
       const origins = HTTP_ORIGINS.length ? HTTP_ORIGINS : [location.origin];
       return origins.map((origin, idx) =&gt; ({
         url: origin + HTTP_PREFIX + encodeURIComponent(x.href),
         idx,
+        optional: true,
         credentials: &#x27;include&#x27;,
       }));
     }
@@ -1025,7 +1027,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
       const onFailure = event =&gt; {
         if (xhrState.get(this) !== state) return;
         if (pendingRetry()) retry(event);
-        else if (!state.regionFailed) proxiesFailed();
+        else if (!state.regionFailed &amp;&amp; !state.candidates[state.attempt].optional) proxiesFailed();
       };
       this.addEventListener(&#x27;error&#x27;, onFailure, true);
       if (maps) this.addEventListener(&#x27;timeout&#x27;, onFailure, true);
@@ -1039,7 +1041,7 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
     if (state &amp;&amp; state.candidates.length) {
       this.addEventListener(&#x27;load&#x27;, () =&gt; {
         const pick = state.candidates[state.attempt];
-        if (xhrState.get(this) === state &amp;&amp; !gatewayError(this.status) &amp;&amp; pick &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
+        if (xhrState.get(this) === state &amp;&amp; !gatewayError(this.status) &amp;&amp; !pick.optional &amp;&amp; pick.idx &gt;= 0) { httpIndex = pick.idx; wsIndex = pick.idx; }
       }, { once: true });
     }
     return xhrSend.apply(this, args);
