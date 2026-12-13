@@ -273,16 +273,23 @@ window.BONK_WS_ORIGIN = "";
   const NativeWS = window.WebSocket;
   function ProxyWS(url, protocols) {
     const candidates = wsCandidates(url);
-    const direct = candidates.length ? candidates[Math.min(wsIndex, candidates.length - 1)] : null;
-    let socket;
-    if (protocols === undefined) socket = new NativeWS(direct || url);
-    else socket = new NativeWS(direct || url, protocols);
-
-    if (direct) {
+    const connect = target => protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
+    if (!candidates.length) return connect(url);
+    const start = wsIndex;
+    for (let attempt = 0; attempt < candidates.length; attempt++) {
+      const index = (start + attempt) % candidates.length;
+      let socket;
+      try {
+        socket = connect(candidates[index]);
+      } catch (error) {
+        if (error.name !== 'NetworkError' && error.name !== 'SecurityError') throw error;
+        continue;
+      }
+      wsIndex = index;
       let opened = false;
       let failedOnce = false;
       const failed = () => {
-        if (opened || failedOnce) return;
+        if (opened || failedOnce || wsIndex !== index) return;
         failedOnce = true;
         if (wsIndex + 1 < candidates.length) wsIndex++;
         else { wsDirect = true; proxiesFailed(); }
@@ -293,8 +300,11 @@ window.BONK_WS_ORIGIN = "";
         if (event.code === 1006 || event.code === 1011) opened = false;
         failed();
       });
+      return socket;
     }
-    return socket;
+    wsDirect = true;
+    proxiesFailed();
+    return connect(url);
   }
   ProxyWS.prototype = NativeWS.prototype;
   ProxyWS.CONNECTING = NativeWS.CONNECTING;
@@ -940,16 +950,23 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
   const NativeWS = window.WebSocket;
   function ProxyWS(url, protocols) {
     const candidates = wsCandidates(url);
-    const direct = candidates.length ? candidates[Math.min(wsIndex, candidates.length - 1)] : null;
-    let socket;
-    if (protocols === undefined) socket = new NativeWS(direct || url);
-    else socket = new NativeWS(direct || url, protocols);
-
-    if (direct) {
+    const connect = target =&gt; protocols === undefined ? new NativeWS(target) : new NativeWS(target, protocols);
+    if (!candidates.length) return connect(url);
+    const start = wsIndex;
+    for (let attempt = 0; attempt &lt; candidates.length; attempt++) {
+      const index = (start + attempt) % candidates.length;
+      let socket;
+      try {
+        socket = connect(candidates[index]);
+      } catch (error) {
+        if (error.name !== &#x27;NetworkError&#x27; &amp;&amp; error.name !== &#x27;SecurityError&#x27;) throw error;
+        continue;
+      }
+      wsIndex = index;
       let opened = false;
       let failedOnce = false;
       const failed = () =&gt; {
-        if (opened || failedOnce) return;
+        if (opened || failedOnce || wsIndex !== index) return;
         failedOnce = true;
         if (wsIndex + 1 &lt; candidates.length) wsIndex++;
         else { wsDirect = true; proxiesFailed(); }
@@ -960,8 +977,11 @@ window.BONK_WS_ORIGIN = &quot;&quot;;
         if (event.code === 1006 || event.code === 1011) opened = false;
         failed();
       });
+      return socket;
     }
-    return socket;
+    wsDirect = true;
+    proxiesFailed();
+    return connect(url);
   }
   ProxyWS.prototype = NativeWS.prototype;
   ProxyWS.CONNECTING = NativeWS.CONNECTING;
