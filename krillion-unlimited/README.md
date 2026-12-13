@@ -13,3 +13,5 @@ Server-only fuzzy answer corrections and population statistics are unavailable. 
 Validation: all 54 captured sets completed with expected scores and identical full solution sheets; all 61 HTML pages loaded without script or HTTP errors. Chromium also checked daily invalid-answer handling and review, solo modes, Study completion and persistence, JSON import/edit/delete/undo/rename, and cross-origin base loading, resume, navigation, and PNG export. Static audits found zero missing HTML targets and zero remaining external runtime dependencies.
 
 Source workspace: run python3 build-site.py for a local-only dist directory, or add --base with the CDN directory URL ending in /. Source captures and collection scripts are excluded from deployment. build-bank.py rebuilds data from captured sheets; audit-content.py checks solution counts; audit-site.py and audit-runtime.py inspect references. Browser tests are documented in tests/README.md in the source workspace.
+
+Local answer expansion adds 469 shorthand aliases across 11 question types, including hammerhead and hammerhead shark for Great hammerhead (30 points). Captured tiers and canonical answers are preserved.
