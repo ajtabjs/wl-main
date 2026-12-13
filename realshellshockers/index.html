@@ -137,16 +137,14 @@ Element.prototype.setAttribute = function(key, value) { return set.call(this, ke
   const regions = new Map();
   let regionReady = false;
   function regionAttempts(routes) {
-    // The client allows three four-second windows. Stagger the independent
-    // Worker so a slow handshake doesn't queue every region behind it.
+    // The client allows three four-second windows. When only the Worker
+    // connected, keep it available in every window and rotate the gateways.
     const worker = routes.find(route => route.index === relays.length - 1);
     const gateways = routes.filter(route => route !== worker);
-    const first = worker.index === selected ? [worker] : [gateways.shift()];
-    const second = [gateways.shift()];
-    const third = [worker];
-    const attempts = [first, second, third];
+    const viaWorker = worker.index === (lastConnected ?? selected);
+    const attempts = viaWorker ? [[worker], [worker], [worker]] : [[gateways.shift()], [gateways.shift()], [worker]];
     gateways.forEach((route, index) => attempts[index % 3].push(route));
-    if (worker.index !== selected && regions.size % 2 === 0) return [first, third, second];
+    if (!viaWorker && regions.size % 2 === 0) [attempts[1], attempts[2]] = [attempts[2], attempts[1]];
     return attempts;
   }
   class RelaySocket extends EventTarget {
