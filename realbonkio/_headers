@@ -1,0 +1,6 @@
+/*
+  Content-Security-Policy: frame-ancestors *
+  Cross-Origin-Resource-Policy: cross-origin
+
+/__config.js
+  Cache-Control: no-store

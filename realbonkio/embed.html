@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="__config.js"></script>
+<script src="__shim.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bonk.io — iframe test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b0b; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<!--
+  The page is the embedder here, not the embedded page: this is the smallest
+  thing that proves the rip can live inside a frame. `allow` opts the child into
+  fullscreen and audio, which the games ask for; without it those calls are
+  rejected in a cross-origin frame.
+-->
+<iframe
+  src="/"
+  title="bonk.io"
+  allow="fullscreen; autoplay; gamepad; clipboard-write"
+  allowfullscreen
+  referrerpolicy="same-origin"></iframe>
+</body>
+</html>

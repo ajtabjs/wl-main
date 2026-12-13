@@ -1,0 +1,407 @@
+<!doctype html>
+<html>
+<head>
+<script>
+window.BONK_HTTPS_RELAYS = {"http://78.154.103.13:17764": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/0", "http://78.154.103.34:16107": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/1", "http://78.154.103.10:17482": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/2", "http://78.154.103.51:12471": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/3", "http://78.154.103.35:15478": "https://bonk-wisp-gateway.caselandon30.workers.dev/relay/4"};
+window.BONK_PROXY_ORIGINS = ["https://bonk.caselandon30.workers.dev", "http://78.154.103.13:17764", "http://78.154.103.34:16107", "http://78.154.103.10:17482", "http://78.154.103.51:12471", "http://78.154.103.35:15478"];
+window.BONK_WS_ORIGINS = window.BONK_PROXY_ORIGINS.slice();
+window.BONK_PROXY_ORIGIN = "";
+window.BONK_WS_ORIGIN = "";
+</script>
+<script src="__config.js"></script>
+<script>window.BONK_LNGTD = true;</script>
+<script src="__shim.js"></script>
+
+	<link rel="icon" 
+      type="image/png" 
+      href="graphics/tt/favicon-16x16.png"
+	  sizes="16x16">
+	<link rel="icon" 
+	      type="image/png" 
+	      href="graphics/tt/favicon-32x32.png"
+		  sizes="32x32">
+
+	<!-- Global site tag (gtag.js) - Google Analytics -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=UA-47882935-5"></script>
+	<script>
+	  window.dataLayer = window.dataLayer || [];
+	  function gtag(){dataLayer.push(arguments);}
+	  gtag('js', new Date());
+
+	  gtag('config', 'UA-47882935-5');
+	</script>
+
+	<!-- longitude: hooked by __shim.js (window.BONK_LNGTD) so the loader and
+	     build scripts can travel through the relay instead of resolving
+	     //lngtd.com against an http:// page -->
+
+
+	<meta charset="utf-8">
+	<title>bonk.io - Official Site: Play Bonk Here!</title>
+
+	<link rel="preload" href="fonts/fptmed.otf" as="font" crossorigin="anonymous" />
+	<link rel="preload" href="fonts/fptbook.otf" as="font" crossorigin="anonymous" />
+	<link rel="preload" href="fonts/fptbook_fixed_5.otf" as="font" crossorigin="anonymous" />
+	<link rel="preload" href="fonts/fptb.otf" as="font" crossorigin="anonymous" />
+
+    <script>
+
+        function getHeavPC(){
+            fetch('https://hitbox.io/scripts/playercount.json')
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Hitbox.io playercount fetch failed');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    document.getElementById('header_heav_playercount').textContent = "(" + data.counts.total + " online)";
+                })
+                .catch(() => {});
+        }
+
+        getHeavPC();
+        setInterval(() => {getHeavPC()}, 90*1000);
+
+
+		function parseAutojoin(url) {
+
+    		let regex = /\/(\d{6})([a-zA-Z0-9]{5})?$/;
+    		let match = url.match(regex);
+
+    		if (match) {
+
+        		let id = match[1];
+        		let bypass = match[2] || "";
+
+				let data = new URLSearchParams();
+            	data.append('joinID', id);
+
+				fetch('https://bonk2.io/scripts/autojoin.php', {
+					method: 'POST',
+					headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+					body: data.toString(),
+				})
+				.then(response => response.json())
+				.then(result => {
+                    if (result.r == "success"){
+						result.passbypass = bypass;
+                        document.getElementById('maingameframe').contentWindow.autoJoin = result;
+                    }
+				})
+				.catch(error => {
+					console.error('Error:', error);
+				});
+			}
+		}
+
+		parseAutojoin( window.location.href );
+
+
+    </script>
+
+	
+
+
+
+</head>
+
+
+
+
+
+<!-- debug  OLD POSTION! -->
+
+
+
+<!-- debug -->
+
+
+
+
+<link rel="stylesheet" type="text/css" href="css/roomlist.css">
+<link rel="stylesheet" type="text/css" href="css/checkbox.css">
+<link rel="stylesheet" type="text/css" href="css/maploadwindow.css">
+<link rel="stylesheet" type="text/css" href="css/leveleditor.css">
+<link rel="stylesheet" type="text/css" href="css/newbonklobby.css">
+<link rel="stylesheet" type="text/css" href="css/ingamechat.css">
+<link rel="stylesheet" type="text/css" href="css/simplemenu.css">
+<link rel="stylesheet" type="text/css" href="css/pagelayout.css">
+<link rel="stylesheet" type="text/css" href="css/skineditor.css">
+<link rel="stylesheet" type="text/css" href="css/mapeditor.css">
+<link rel="stylesheet" type="text/css" href="css/prettymenu.css">
+<link rel="stylesheet" type="text/css" href="css/classicactive.css" id="classicoverridecss">
+
+<link href="js/colorpicker/color-picker.css" rel="stylesheet">
+
+
+
+
+
+<body>
+
+
+
+
+
+<style>
+	
+
+	@font-face {
+	  font-family: futurept_light;
+	  src: url(fonts/fptl.otf);
+	}
+	@font-face {
+	  font-family: futurept_book;
+	  src: url(fonts/fptbook.otf);
+	}
+	@font-face {
+	  font-family: futurept_demi;
+	  src: url(fonts/futurapt_demi.otf);
+	}
+	@font-face {
+	  font-family: futurept_medium;
+	  src: url(fonts/fptmed.otf);
+	}
+	@font-face{
+		font-family: futurept_b1;
+		src: url(fonts/futurept_7a255.otf);
+	}
+	@font-face{
+		font-family: futurept_bold;
+		src: url(fonts/fptb.otf);
+	}
+	@font-face {
+	  font-family: futurept_demi_oblique;
+	  src: url(fonts/fptdo.otf);
+	}
+
+	@font-face {
+	  font-family: futurept_medium_oblique;
+	  src: url(fonts/fptmo.otf);
+	}
+
+	
+
+
+
+
+	#bgreplay{
+		width:100%;
+		height:100%;
+		overflow: hidden;
+		position: absolute;
+		top:0;
+	}
+
+	#gamerenderer{
+
+		width: 100%;
+		height: 100%;
+		position: absolute;
+		top:0px;
+		left:0px;
+
+		margin: auto;
+		overflow: hidden;
+		visibility: hidden;
+	}
+
+	#r3dcanvas{
+		position : absolute;
+		left: 50%;
+		top: 50%;
+		-webkit-transform: translate(-50%, -50%);
+		-moz-transform: translate(-50%, -50%);
+		-ms-transform: translate(-50%, -50%);
+		transform: translate(-50%, -50%);
+	}
+
+	#gamethumbbox {
+
+		width: 150px;
+		display: inline-block;
+		text-align: center;
+		text-decoration: none;
+		color:#ffffff;
+		text-shadow: 1px 1px 3px #000000;
+		font-family: Tahoma, Geneva, sans-serif;
+    	font-size: 13px;
+
+	}
+
+	#gamethumbbox a, a:visited{
+
+		text-decoration: none;
+		color: #ffffff; 
+
+	}
+
+	#gamethumbbox img { 
+		border: 3px solid #222644; 
+	}
+
+	.thumbbox_name{
+		display: block;
+    	margin-top: -17px;
+	}
+	.thumbbox_count{
+		margin-top: -15px;
+    	display: block;
+	}
+
+
+
+	@-webkit-keyframes shakeanim {
+		0% { -webkit-transform: translate(2px, 1px) rotate(0deg); }
+		10% { -webkit-transform: translate(-1px, -2px) rotate(-1deg); }
+		20% { -webkit-transform: translate(-3px, 0px) rotate(1deg); }
+		30% { -webkit-transform: translate(0px, 2px) rotate(0deg); }
+		40% { -webkit-transform: translate(1px, -1px) rotate(1deg); }
+		50% { -webkit-transform: translate(-1px, 2px) rotate(-1deg); }
+		60% { -webkit-transform: translate(-3px, 1px) rotate(0deg); }
+		70% { -webkit-transform: translate(2px, 1px) rotate(-1deg); }
+		80% { -webkit-transform: translate(-1px, -1px) rotate(1deg); }
+		90% { -webkit-transform: translate(2px, 2px) rotate(0deg); }
+		100% { -webkit-transform: translate(1px, -2px) rotate(-1deg); }
+	}
+	.shake:hover,
+	.shake:focus {
+		-webkit-animation-name: shakeanim;
+		-webkit-animation-duration: 0.4s;
+		-webkit-transform-origin:50% 50%;
+		-webkit-animation-iteration-count: infinite;
+		-webkit-animation-timing-function: linear;
+	}
+	.shake {
+		display:inline-block
+	}
+
+</style>
+
+<div id="bonkioheader">
+
+	<div id="gamethumbbox">
+		<a href="https://hitbox.io" target="blank">
+			<img src="graphics/tt/hitboxicon2x.png" width="140px" height="90px" class="shake">
+			<span class="thumbbox_name">hitbox.io</span>
+			<span id="header_heav_playercount" class="thumbbox_count">(? online)</span>
+		</a>
+	</div>
+	<div id="gamethumbbox">
+		<a href="https://bonk.io" target="blank">
+			<img src="graphics/tt/bonkgameicon3.png" class="shake">
+			<span class="thumbbox_name">bonk.io</span>
+			<span id="header_bonk_playercount" class="thumbbox_count">(? online)</span>
+		</a>
+	</div>
+	<div id="gamethumbbox" style="display: none;">
+		<a href="https://supercarstadium.com" target="blank">
+			<img src="graphics/tt/caricon.png" class="shake">
+			<span class="thumbbox_name">Supercar Stadium</span>
+			<span id="header_car_playercount" class="thumbbox_count">(? online)</span>
+		</a>
+	</div>
+	<div id="bonkiobugemail">
+		issues? <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="95f7e0f2e6d5f7fafbfebbfcfa">[email&#160;protected]</a>
+	</div>
+</div>
+
+<iframe id="maingameframe" src="gameframe-release.html"></iframe>
+
+
+<div id="adboxverticalleftCurse">
+	<div id='bonk_d_1'></div><!-- longitude square ad-->
+</div>
+  
+<div id="adboxverticalCurse">
+	<div id='bonk_d_2'></div><!-- longitude square ad -->
+</div>
+
+
+
+
+	
+
+
+
+<div id="descriptioncontainer">
+
+	<div id="descriptioninner">
+
+		<p class="descriptiontitle">Welcome to Bonk.io!</p>
+
+		<p class="descriptionsubtitle">What's Bonk.io?</p>
+
+			<img src="graphics/tt/bonkthumb1.jpg" class="descriptionthumbl">
+
+			<p class="descriptionpara">Bonk is a multiplayer physics game, for up to eight players at once. Push your opponents off the edge of the level, the last man standing wins!</p>
+
+			<p class="descriptionpara">Battle your friends or anyone from anywhere in the world in last man standing or team based matches. Bonk.io is a game of strategy as well as raw skill, position yourself carefully, and dodging an incoming collision can be as effective as smashing into your enemies!</p>
+
+			<img src="graphics/tt/bonkthumb2.jpg" class="descriptionthumbr">
+
+			<p class="descriptionpara">Use the arrow keys to move, and hold X to make yourself heavier. When you are heavy, you have much more momentum, so you will bash enemies much further, and you are much harder to push around. But you will also be much less maneuverable!</p>
+
+
+
+			<p class="descriptionpara">Use the in-game level editor to easily create your own maps, and then play on them! Play on <strike>hundreds</strike> millions of custom maps created by the community, and upload your own for others to play on.</p>
+
+			<p class="descriptionpara">Use the quick play feature to quickly get into a game, or create custom games and set it up however you like.</p>
+
+			<p class="descriptionpara">Bonkio is being constantly updated with new features and improvements, so check back often! And most of all - have fun!</p>
+
+
+		<p class="descriptionsubtitle">The New Version</p>
+
+		<p class="descriptionpara">This version of the game, previously known as "Bonk 2", is now the main version of the game. Unlike the previous version it does not use Flash, and should be future-proof for years to come.</p>
+
+		<p class="descriptionpara"><b>Please use your existing username and password to log in.</b> All accounts, maps and skins have transferred over.</p>
+
+		<p class="descriptionpara">Your friend list, however, has not. To prevent abuse, in order to add someone as a friend you must send them a friend request and they must accept it. You can view a list of your old friends from the Flash version at the bottom of the friends list, by clicking 'Friends From Flash Version' and sending each one a friend request.</p>
+
+		<p class="descriptionsubtitle">Flash to HTML5</p>
+
+		
+			<p class="descriptionpara">Sadly, Adobe Flash reached the end of its life in 2020. Bonk.io was built in Flash, and if left unchanged would have been lost forever in early 2021.</p>
+			<p class="descriptionpara">Originally I set out to create a sequel, "Bonk 2", that would be written in HTML5 and take Bonk beyond the Flash Apocalypse. Along the way I discovered how difficult it is to take something that's grown larger than you ever anticipated and attempt to improve it.</p>
+
+			<p class="descriptionpara">The new game attempted far too much, and didn't have the charm of the original. In addition, while many players were excited for a sequel, most simply didn't want the original game to go away.</p>
+
+			<p class="descriptionpara">So it was decided to instead create a more faithful reproduction of the original. This would also mean all user accounts, maps and skins can carry over to the new version. This new version is the state the game is currently in today.</p>
+
+			
+			<p class="descriptionpara">-Chaz<br>Developer</p>
+		</p>
+
+	</div>
+
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script></body>
+
+
+
+
+
+
+
+</html>
