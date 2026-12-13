@@ -1,7 +1,7 @@
 # Minellion — offline mirror
 
-Static copy of minellion.io with **31 days** of digs baked in
-(current: day **31**, 2026-12-07).
+Static copy of minellion.io with **36 days** of digs baked in
+(current: day **37**, 2026-12-13; the live service's date).
 
 ## Serve it
 
@@ -16,7 +16,7 @@ must live under a subdirectory.
 
 ## What works
 
-- the daily dig: 7 prompts, 48967 accepted answers across all days
+- the daily dig: 7 prompts, 55796 accepted answers across all days
 - scoring, per-answer feedback, the answer distribution screen
 - the whole past-digs archive, playable from the archive screen
 - share/result screen, streak tracking (localStorage)
@@ -35,7 +35,7 @@ back.
 Every page carries
 `<base href="https://cdn.jsdelivr.net/gh/ajtabjs/wl-main@1d868a85c1d487b079b33f23f36e0d7c4af3c9a8/minellion/">`.
 The full commit hash pins the mirror to an immutable jsDelivr snapshot.
-Assets and API calls are written as `./` URLs, so they resolve against the
+Asset references and API calls are written as `./` URLs, so they resolve against the
 pinned CDN; navigation links stay root-relative and keep the page on the host.
 The shim answers relative, root-relative and CDN-absolute `/api/*` calls.
 
@@ -51,14 +51,13 @@ to the real backend again.
 
 ## Coverage gaps
 
-These prompts are scheduled in an upcoming daily dig, so minellion hides their
-answer lists until that day passes. The day still plays; those prompts just score nothing.
-Re-run the scraper after the day rolls over to fill them in.
+The live service still hides these answer lists because their prompts are in an active daily dig. Their other prompts remain playable:
 
-- day 20 (2026-11-26): prompt 6
-- day 25 (2026-12-01): prompt 3, 6
-- day 26 (2026-12-02): prompt 4, 5
-- day 27 (2026-12-03): prompt 6
+- day 25 (2026-12-01): prompt 3
+- day 26 (2026-12-02): prompt 5
+- day 32 (2026-12-08): prompt 4
+
+Day 36 is not available from the live archive (it responds "not a past day"). The snapshot includes days 1–35 and 37. Captured December 12, 2026; the live service reports day 37 as December 13, 2026.
 
 
 ## Refresh the data
