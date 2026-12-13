@@ -1,0 +1,1339 @@
+{
+  "resources": [
+    "sounds.webm",
+    "sounds.ogg",
+    "sounds.mp3"
+  ],
+  "spritemap": {
+    "ammo": {
+      "start": 0,
+      "end": 0.3657142857142857,
+      "loop": false
+    },
+    "capture_spatula": {
+      "start": 0.4157142857142857,
+      "end": 2.113673469387755,
+      "loop": false
+    },
+    "challenge_notify": {
+      "start": 2.1636734693877546,
+      "end": 4.663673469387755,
+      "loop": false
+    },
+    "death_scream1": {
+      "start": 4.7136734693877544,
+      "end": 5.915306122448979,
+      "loop": false
+    },
+    "death_scream10": {
+      "start": 5.965306122448979,
+      "end": 7.193061224489796,
+      "loop": false
+    },
+    "death_scream2": {
+      "start": 7.243061224489796,
+      "end": 8.549183673469388,
+      "loop": false
+    },
+    "death_scream3": {
+      "start": 8.599183673469389,
+      "end": 9.252244897959185,
+      "loop": false
+    },
+    "death_scream4": {
+      "start": 9.302244897959186,
+      "end": 9.824693877551024,
+      "loop": false
+    },
+    "death_scream5": {
+      "start": 9.874693877551024,
+      "end": 10.815102040816331,
+      "loop": false
+    },
+    "death_scream6": {
+      "start": 10.865102040816332,
+      "end": 11.936122448979598,
+      "loop": false
+    },
+    "death_scream7": {
+      "start": 11.986122448979598,
+      "end": 13.840816326530618,
+      "loop": false
+    },
+    "death_scream8": {
+      "start": 13.890816326530619,
+      "end": 15.014081632653067,
+      "loop": false
+    },
+    "death_scream9": {
+      "start": 15.064081632653068,
+      "end": 16.13510204081633,
+      "loop": false
+    },
+    "drop_spatula": {
+      "start": 16.185102040816332,
+      "end": 17.70020408163266,
+      "loop": false
+    },
+    "grenade-oilcan": {
+      "start": 17.75020408163266,
+      "end": 20.484467120181414,
+      "loop": false
+    },
+    "grenade": {
+      "start": 20.534467120181414,
+      "end": 22.807120181405903,
+      "loop": false
+    },
+    "grenade_AlienEgg": {
+      "start": 22.857120181405904,
+      "end": 24.53190476190477,
+      "loop": false
+    },
+    "grenade_CrabRave": {
+      "start": 24.58190476190477,
+      "end": 26.81346938775511,
+      "loop": false
+    },
+    "grenade_Dove": {
+      "start": 26.86346938775511,
+      "end": 28.9304761904762,
+      "loop": false
+    },
+    "grenade_Frosty": {
+      "start": 28.9804761904762,
+      "end": 30.449931972789123,
+      "loop": false
+    },
+    "grenade_Infernal": {
+      "start": 30.499931972789124,
+      "end": 32.47514739229026,
+      "loop": false
+    },
+    "grenade_KartBanana": {
+      "start": 32.52514739229026,
+      "end": 33.480589569161005,
+      "loop": false
+    },
+    "grenade_Kettlebell": {
+      "start": 33.530589569161,
+      "end": 35.530589569161,
+      "loop": false
+    },
+    "grenade_Matrix": {
+      "start": 35.580589569161,
+      "end": 38.05231292517007,
+      "loop": false
+    },
+    "grenade_Mayan": {
+      "start": 38.10231292517007,
+      "end": 40.47446712018141,
+      "loop": false
+    },
+    "grenade_NukeBomb": {
+      "start": 40.524467120181406,
+      "end": 43.31952380952381,
+      "loop": false
+    },
+    "grenade_Polaroid": {
+      "start": 43.369523809523805,
+      "end": 45.269523809523804,
+      "loop": false
+    },
+    "grenade_Rubix": {
+      "start": 45.3195238095238,
+      "end": 46.8195238095238,
+      "loop": false
+    },
+    "grenade_Steambot": {
+      "start": 46.8695238095238,
+      "end": 48.02950113378684,
+      "loop": false
+    },
+    "grenade_Taconade": {
+      "start": 48.079501133786835,
+      "end": 50.67811791383219,
+      "loop": false
+    },
+    "grenade_Timebomb": {
+      "start": 50.728117913832186,
+      "end": 52.10020408163264,
+      "loop": false
+    },
+    "grenade_Whip": {
+      "start": 52.15020408163264,
+      "end": 53.39040816326529,
+      "loop": false
+    },
+    "grenade_bbros": {
+      "start": 53.44040816326529,
+      "end": 56.29020408163264,
+      "loop": false
+    },
+    "grenade_beep": {
+      "start": 56.340204081632635,
+      "end": 56.49693877551019,
+      "loop": false
+    },
+    "grenade_bees": {
+      "start": 56.546938775510185,
+      "end": 58.392312925170046,
+      "loop": false
+    },
+    "grenade_bloodonade": {
+      "start": 58.44231292517004,
+      "end": 60.308730158730135,
+      "loop": false
+    },
+    "grenade_blueshell": {
+      "start": 60.35873015873013,
+      "end": 61.442018140589546,
+      "loop": false
+    },
+    "grenade_bombNuke": {
+      "start": 61.49201814058954,
+      "end": 64.28707482993195,
+      "loop": false
+    },
+    "grenade_bumble": {
+      "start": 64.33707482993195,
+      "end": 66.22183673469385,
+      "loop": false
+    },
+    "grenade_bwd": {
+      "start": 66.27183673469385,
+      "end": 68.19469387755099,
+      "loop": false
+    },
+    "grenade_cellphone": {
+      "start": 68.24469387755099,
+      "end": 69.61222222222219,
+      "loop": false
+    },
+    "grenade_coolwhip": {
+      "start": 69.66222222222218,
+      "end": 70.90242630385484,
+      "loop": false
+    },
+    "grenade_corrupt": {
+      "start": 70.95242630385484,
+      "end": 73.07929705215416,
+      "loop": false
+    },
+    "grenade_diablocannon": {
+      "start": 73.12929705215416,
+      "end": 75.04036281179134,
+      "loop": false
+    },
+    "grenade_football": {
+      "start": 75.09036281179134,
+      "end": 76.40718820861673,
+      "loop": false
+    },
+    "grenade_fusion": {
+      "start": 76.45718820861673,
+      "end": 79.30090702947841,
+      "loop": false
+    },
+    "grenade_glitterbomb": {
+      "start": 79.3509070294784,
+      "end": 81.09777777777772,
+      "loop": false
+    },
+    "grenade_holy": {
+      "start": 81.14777777777772,
+      "end": 83.54850340136049,
+      "loop": false
+    },
+    "grenade_milk": {
+      "start": 83.59850340136049,
+      "end": 85.58240362811786,
+      "loop": false
+    },
+    "grenade_milkbucket": {
+      "start": 85.63240362811786,
+      "end": 87.34879818594098,
+      "loop": false
+    },
+    "grenade_mort": {
+      "start": 87.39879818594098,
+      "end": 89.34238095238088,
+      "loop": false
+    },
+    "grenade_octopus": {
+      "start": 89.39238095238088,
+      "end": 92.39065759637181,
+      "loop": false
+    },
+    "grenade_pin": {
+      "start": 92.4406575963718,
+      "end": 92.91086167800447,
+      "loop": false
+    },
+    "grenade_popcornBucket": {
+      "start": 92.96086167800446,
+      "end": 94.99875283446704,
+      "loop": false
+    },
+    "grenade_pumpkinSpice": {
+      "start": 95.04875283446704,
+      "end": 96.50782312925162,
+      "loop": false
+    },
+    "grenade_skullnado": {
+      "start": 96.55782312925162,
+      "end": 99.21473922902486,
+      "loop": false
+    },
+    "grenade_supernova": {
+      "start": 99.26473922902485,
+      "end": 101.33435374149651,
+      "loop": false
+    },
+    "grenade_thermal": {
+      "start": 101.38435374149651,
+      "end": 103.8803628117913,
+      "loop": false
+    },
+    "grenade_tire": {
+      "start": 103.9303628117913,
+      "end": 106.3797732426303,
+      "loop": false
+    },
+    "grenade_tp": {
+      "start": 106.4297732426303,
+      "end": 108.53773242630378,
+      "loop": false
+    },
+    "grenade_truckIce": {
+      "start": 108.58773242630377,
+      "end": 111.2360090702947,
+      "loop": false
+    },
+    "grenade_unicorn": {
+      "start": 111.2860090702947,
+      "end": 113.61841269841261,
+      "loop": false
+    },
+    "grenade_valkyrie": {
+      "start": 113.66841269841261,
+      "end": 116.35185941043075,
+      "loop": false
+    },
+    "grenade_worms": {
+      "start": 116.40185941043075,
+      "end": 117.95473922902485,
+      "loop": false
+    },
+    "gun": {
+      "start": 118.00473922902485,
+      "end": 118.5010657596371,
+      "loop": false
+    },
+    "gun_aug_Cupid_fire": {
+      "start": 118.5510657596371,
+      "end": 119.03968253968245,
+      "loop": false
+    },
+    "gun_aug_Fusion_fire": {
+      "start": 119.08968253968244,
+      "end": 120.33063492063482,
+      "loop": false
+    },
+    "gun_aug_Infernal_fire": {
+      "start": 120.38063492063482,
+      "end": 121.52058956916089,
+      "loop": false
+    },
+    "gun_aug_Pumpkinpie_fire": {
+      "start": 121.57058956916089,
+      "end": 122.49589569160986,
+      "loop": false
+    },
+    "gun_aug_Retro_fire": {
+      "start": 122.54589569160986,
+      "end": 123.14589569160985,
+      "loop": false
+    },
+    "gun_aug_Techno_fire": {
+      "start": 123.19589569160985,
+      "end": 123.76607709750554,
+      "loop": false
+    },
+    "gun_aug_Valkyrie_fire": {
+      "start": 123.81607709750554,
+      "end": 125.29444444444432,
+      "loop": false
+    },
+    "gun_aug_cycle": {
+      "start": 125.34444444444432,
+      "end": 125.99256235827652,
+      "loop": false
+    },
+    "gun_aug_fire": {
+      "start": 126.04256235827651,
+      "end": 126.71122448979578,
+      "loop": false
+    },
+    "gun_aug_insert_mag": {
+      "start": 126.76122448979578,
+      "end": 126.97972789115633,
+      "loop": false
+    },
+    "gun_aug_remove_mag": {
+      "start": 127.02972789115633,
+      "end": 127.28170068027197,
+      "loop": false
+    },
+    "gun_cluck9mm_Camera_fire": {
+      "start": 127.33170068027196,
+      "end": 127.93170068027196,
+      "loop": false
+    },
+    "gun_cluck9mm_Clouds_fire": {
+      "start": 127.98170068027196,
+      "end": 129.22598639455768,
+      "loop": false
+    },
+    "gun_cluck9mm_CubicCastles_fire": {
+      "start": 129.2759863945577,
+      "end": 130.20310657596357,
+      "loop": false
+    },
+    "gun_cluck9mm_Frostfall_fire": {
+      "start": 130.25310657596359,
+      "end": 131.06036281179124,
+      "loop": false
+    },
+    "gun_cluck9mm_Fusion_fire": {
+      "start": 131.11036281179125,
+      "end": 131.6533786848071,
+      "loop": false
+    },
+    "gun_cluck9mm_Infernal_fire": {
+      "start": 131.70337868480712,
+      "end": 133.051678004535,
+      "loop": false
+    },
+    "gun_cluck9mm_Megaphone_fire": {
+      "start": 133.10167800453502,
+      "end": 133.701678004535,
+      "loop": false
+    },
+    "gun_cluck9mm_Retro_fire": {
+      "start": 133.75167800453502,
+      "end": 134.13317460317447,
+      "loop": false
+    },
+    "gun_cluck9mm_RubberBands_fire": {
+      "start": 134.18317460317448,
+      "end": 134.49970521541937,
+      "loop": false
+    },
+    "gun_cluck9mm_SpecialTurkey_fire": {
+      "start": 134.54970521541938,
+      "end": 135.26453514739217,
+      "loop": false
+    },
+    "gun_cluck9mm_Steambot_fire": {
+      "start": 135.31453514739218,
+      "end": 136.16408163265294,
+      "loop": false
+    },
+    "gun_cluck9mm_Techno_fire": {
+      "start": 136.21408163265295,
+      "end": 136.7041043083899,
+      "loop": false
+    },
+    "gun_cluck9mm_Valkyrie_fire": {
+      "start": 136.7541043083899,
+      "end": 138.36197278911553,
+      "loop": false
+    },
+    "gun_cluck9mm_fire": {
+      "start": 138.41197278911554,
+      "end": 139.22176870748288,
+      "loop": false
+    },
+    "gun_cluck9mm_insert_mag": {
+      "start": 139.2717687074829,
+      "end": 140.02931972789105,
+      "loop": false
+    },
+    "gun_cluck9mm_remove_mag": {
+      "start": 140.07931972789106,
+      "end": 140.54952380952372,
+      "loop": false
+    },
+    "gun_cluck9mm_spaceEgg_fire": {
+      "start": 140.59952380952373,
+      "end": 141.31662131519266,
+      "loop": false
+    },
+    "gun_csg1_Fusion_fire": {
+      "start": 141.36662131519267,
+      "end": 142.37659863945572,
+      "loop": false
+    },
+    "gun_csg1_Infernal_fire": {
+      "start": 142.42659863945573,
+      "end": 144.54712018140586,
+      "loop": false
+    },
+    "gun_csg1_Retro_fire": {
+      "start": 144.59712018140587,
+      "end": 145.17712018140588,
+      "loop": false
+    },
+    "gun_csg1_RubberChicken_fire": {
+      "start": 145.2271201814059,
+      "end": 146.34213151927437,
+      "loop": false
+    },
+    "gun_csg1_Shellpreme_fire": {
+      "start": 146.3921315192744,
+      "end": 147.24578231292517,
+      "loop": false
+    },
+    "gun_csg1_Steambot_fire": {
+      "start": 147.29578231292518,
+      "end": 149.25746031746033,
+      "loop": false
+    },
+    "gun_csg1_Techno_fire": {
+      "start": 149.30746031746034,
+      "end": 149.79734693877552,
+      "loop": false
+    },
+    "gun_csg1_Valkyrie_fire": {
+      "start": 149.84734693877553,
+      "end": 151.92174603174604,
+      "loop": false
+    },
+    "gun_csg1_fire": {
+      "start": 151.97174603174605,
+      "end": 153.64358276643992,
+      "loop": false
+    },
+    "gun_csg1_pull_action": {
+      "start": 153.69358276643993,
+      "end": 154.0854195011338,
+      "loop": false
+    },
+    "gun_csg1_release_action": {
+      "start": 154.1354195011338,
+      "end": 154.4227664399093,
+      "loop": false
+    },
+    "gun_csg1_spaceEgg_fire": {
+      "start": 154.47276643990932,
+      "end": 156.07276643990932,
+      "loop": false
+    },
+    "gun_dozenGauge_Basketball_fire": {
+      "start": 156.12276643990933,
+      "end": 157.82276643990932,
+      "loop": false
+    },
+    "gun_dozenGauge_Boomstick_fire": {
+      "start": 157.87276643990933,
+      "end": 159.7522448979592,
+      "loop": false
+    },
+    "gun_dozenGauge_Clouds_fire": {
+      "start": 159.8022448979592,
+      "end": 160.9933560090703,
+      "loop": false
+    },
+    "gun_dozenGauge_Cutesy_fire": {
+      "start": 161.04335600907032,
+      "end": 161.87285714285716,
+      "loop": false
+    },
+    "gun_dozenGauge_Fantasy_fire": {
+      "start": 161.92285714285717,
+      "end": 163.45634920634924,
+      "loop": false
+    },
+    "gun_dozenGauge_Fusion_fire": {
+      "start": 163.50634920634926,
+      "end": 164.33616780045355,
+      "loop": false
+    },
+    "gun_dozenGauge_Infernal_fire": {
+      "start": 164.38616780045356,
+      "end": 166.28752834467124,
+      "loop": false
+    },
+    "gun_dozenGauge_Irish_fire": {
+      "start": 166.33752834467126,
+      "end": 167.49786848072569,
+      "loop": false
+    },
+    "gun_dozenGauge_Octopus_fire": {
+      "start": 167.5478684807257,
+      "end": 168.4879138321996,
+      "loop": false
+    },
+    "gun_dozenGauge_Retro_fire": {
+      "start": 168.53791383219962,
+      "end": 169.105941043084,
+      "loop": false
+    },
+    "gun_dozenGauge_Steambot_fire": {
+      "start": 169.155941043084,
+      "end": 170.88163265306133,
+      "loop": false
+    },
+    "gun_dozenGauge_Techno_fire": {
+      "start": 170.93163265306134,
+      "end": 171.4831292517008,
+      "loop": false
+    },
+    "gun_dozenGauge_Valkyrie_fire": {
+      "start": 171.5331292517008,
+      "end": 172.7221995464854,
+      "loop": false
+    },
+    "gun_dozenGauge_close": {
+      "start": 172.7721995464854,
+      "end": 173.08566893424052,
+      "loop": false
+    },
+    "gun_dozenGauge_fire": {
+      "start": 173.13566893424053,
+      "end": 174.4940362811793,
+      "loop": false
+    },
+    "gun_dozenGauge_load": {
+      "start": 174.5440362811793,
+      "end": 175.01424036281196,
+      "loop": false
+    },
+    "gun_dozenGauge_open": {
+      "start": 175.06424036281197,
+      "end": 175.53444444444463,
+      "loop": false
+    },
+    "gun_eggk47_Alien_fire": {
+      "start": 175.58444444444464,
+      "end": 176.2659410430841,
+      "loop": false
+    },
+    "gun_eggk47_Chocolate_fire": {
+      "start": 176.3159410430841,
+      "end": 176.812471655329,
+      "loop": false
+    },
+    "gun_eggk47_Fusion_fire": {
+      "start": 176.86247165532902,
+      "end": 177.89489795918388,
+      "loop": false
+    },
+    "gun_eggk47_Infernal2_fire": {
+      "start": 177.9448979591839,
+      "end": 178.9051927437644,
+      "loop": false
+    },
+    "gun_eggk47_Infernal_fire-old": {
+      "start": 178.9551927437644,
+      "end": 179.9154875283449,
+      "loop": false
+    },
+    "gun_eggk47_Infernal_fire": {
+      "start": 179.9654875283449,
+      "end": 180.87403628117937,
+      "loop": false
+    },
+    "gun_eggk47_Retro_fire": {
+      "start": 180.92403628117938,
+      "end": 181.30004535147415,
+      "loop": false
+    },
+    "gun_eggk47_Steambot_fire": {
+      "start": 181.35004535147417,
+      "end": 181.7341496598642,
+      "loop": false
+    },
+    "gun_eggk47_Techno_fire": {
+      "start": 181.7841496598642,
+      "end": 182.17963718820886,
+      "loop": false
+    },
+    "gun_eggk47_Valkyrie_fire": {
+      "start": 182.22963718820887,
+      "end": 182.87460317460344,
+      "loop": false
+    },
+    "gun_eggk47_dry_fire": {
+      "start": 182.92460317460345,
+      "end": 183.55154195011366,
+      "loop": false
+    },
+    "gun_eggk47_fire": {
+      "start": 183.60154195011367,
+      "end": 184.20235827664428,
+      "loop": false
+    },
+    "gun_eggk47_full_cycle": {
+      "start": 184.2523582766443,
+      "end": 184.64419501133816,
+      "loop": false
+    },
+    "gun_eggk47_insert_mag": {
+      "start": 184.69419501133817,
+      "end": 184.9031746031749,
+      "loop": false
+    },
+    "gun_eggk47_remove_mag": {
+      "start": 184.95317460317492,
+      "end": 185.2927664399096,
+      "loop": false
+    },
+    "gun_m24_Badegg_fire": {
+      "start": 185.3427664399096,
+      "end": 186.5427664399096,
+      "loop": false
+    },
+    "gun_m24_Chess_fire": {
+      "start": 186.5927664399096,
+      "end": 187.63197278911596,
+      "loop": false
+    },
+    "gun_m24_Cyborg_fire": {
+      "start": 187.68197278911597,
+      "end": 189.2656009070298,
+      "loop": false
+    },
+    "gun_m24_Frostfall_fire": {
+      "start": 189.31560090702982,
+      "end": 190.68868480725658,
+      "loop": false
+    },
+    "gun_m24_Fusion_fire": {
+      "start": 190.7386848072566,
+      "end": 191.87877551020443,
+      "loop": false
+    },
+    "gun_m24_Infernal_fire": {
+      "start": 191.92877551020445,
+      "end": 193.5615646258507,
+      "loop": false
+    },
+    "gun_m24_Irish_fire": {
+      "start": 193.61156462585072,
+      "end": 195.11560090702986,
+      "loop": false
+    },
+    "gun_m24_Polaroid_fire": {
+      "start": 195.16560090702987,
+      "end": 196.65913832199587,
+      "loop": false
+    },
+    "gun_m24_Quackshot_fire": {
+      "start": 196.70913832199588,
+      "end": 198.8771201814063,
+      "loop": false
+    },
+    "gun_m24_Retro_fire": {
+      "start": 198.9271201814063,
+      "end": 199.7404761904766,
+      "loop": false
+    },
+    "gun_m24_Scavenger_fire": {
+      "start": 199.79047619047662,
+      "end": 201.39092970521585,
+      "loop": false
+    },
+    "gun_m24_Techno_fire": {
+      "start": 201.44092970521586,
+      "end": 202.1898412698417,
+      "loop": false
+    },
+    "gun_m24_Valkyrie_fire": {
+      "start": 202.23984126984172,
+      "end": 203.63278911564672,
+      "loop": false
+    },
+    "gun_m24_bolt_close": {
+      "start": 203.68278911564673,
+      "end": 204.12687074829978,
+      "loop": false
+    },
+    "gun_m24_bolt_open": {
+      "start": 204.1768707482998,
+      "end": 204.56870748299366,
+      "loop": false
+    },
+    "gun_m24_fire": {
+      "start": 204.61870748299367,
+      "end": 205.61136054421817,
+      "loop": false
+    },
+    "gun_m24_fire_m24_8bit": {
+      "start": 205.66136054421818,
+      "end": 206.4747165532885,
+      "loop": false
+    },
+    "gun_rpegg_BFG_fire": {
+      "start": 206.5247165532885,
+      "end": 209.4557142857148,
+      "loop": false
+    },
+    "gun_rpegg_Bouzouki_fire": {
+      "start": 209.50571428571482,
+      "end": 212.42369614512523,
+      "loop": false
+    },
+    "gun_rpegg_Christmas_fire": {
+      "start": 212.47369614512525,
+      "end": 214.47369614512525,
+      "loop": false
+    },
+    "gun_rpegg_Fusion_fire": {
+      "start": 214.52369614512526,
+      "end": 216.8348526077103,
+      "loop": false
+    },
+    "gun_rpegg_Infernal_fire": {
+      "start": 216.88485260771031,
+      "end": 218.82260770975114,
+      "loop": false
+    },
+    "gun_rpegg_Retro_fire": {
+      "start": 218.87260770975115,
+      "end": 219.6157596371888,
+      "loop": false
+    },
+    "gun_rpegg_Skeleton_fire": {
+      "start": 219.6657596371888,
+      "end": 221.7754648526083,
+      "loop": false
+    },
+    "gun_rpegg_Techno_fire": {
+      "start": 221.82546485260832,
+      "end": 222.2601360544224,
+      "loop": false
+    },
+    "gun_rpegg_Valkyrie_fire": {
+      "start": 222.3101360544224,
+      "end": 224.95786848072626,
+      "loop": false
+    },
+    "gun_rpegg_deny": {
+      "start": 225.00786848072627,
+      "end": 225.29521541950177,
+      "loop": false
+    },
+    "gun_rpegg_fire": {
+      "start": 225.34521541950178,
+      "end": 226.46848072562423,
+      "loop": false
+    },
+    "gun_rpegg_load": {
+      "start": 226.51848072562424,
+      "end": 227.17154195011403,
+      "loop": false
+    },
+    "gun_rpegg_rocket_fly": {
+      "start": 227.22154195011404,
+      "end": 230.04276643990997,
+      "loop": false
+    },
+    "gun_rpegg_rocket_hit": {
+      "start": 230.09276643990998,
+      "end": 232.2870521541957,
+      "loop": false
+    },
+    "gun_rpegg_rocket_poof": {
+      "start": 232.3370521541957,
+      "end": 232.9901133786855,
+      "loop": false
+    },
+    "gun_smg_Cyborg_fire": {
+      "start": 233.0401133786855,
+      "end": 233.5242403628125,
+      "loop": false
+    },
+    "gun_smg_Fusion_fire": {
+      "start": 233.5742403628125,
+      "end": 234.17274376417305,
+      "loop": false
+    },
+    "gun_smg_Infernal_fire": {
+      "start": 234.22274376417306,
+      "end": 235.07351473922975,
+      "loop": false
+    },
+    "gun_smg_Irish_fire": {
+      "start": 235.12351473922976,
+      "end": 236.3119727891164,
+      "loop": false
+    },
+    "gun_smg_Pumpkin_fire": {
+      "start": 236.3619727891164,
+      "end": 236.75190476190554,
+      "loop": false
+    },
+    "gun_smg_Retro_fire": {
+      "start": 236.80190476190555,
+      "end": 237.14190476190555,
+      "loop": false
+    },
+    "gun_smg_SpecialTurkey_fire": {
+      "start": 237.19190476190556,
+      "end": 237.47655328798265,
+      "loop": false
+    },
+    "gun_smg_Techno_fire": {
+      "start": 237.52655328798267,
+      "end": 237.58655328798267,
+      "loop": false
+    },
+    "gun_smg_Valkyrie_fire": {
+      "start": 237.63655328798268,
+      "end": 238.81274376417315,
+      "loop": false
+    },
+    "gun_smg_cycle": {
+      "start": 238.86274376417316,
+      "end": 239.77702947845887,
+      "loop": false
+    },
+    "gun_smg_fire": {
+      "start": 239.82702947845888,
+      "end": 240.24498866213236,
+      "loop": false
+    },
+    "hammer_click": {
+      "start": 240.29498866213237,
+      "end": 240.36136054421854,
+      "loop": false
+    },
+    "hit": {
+      "start": 240.41136054421855,
+      "end": 240.64646258503487,
+      "loop": false
+    },
+    "kotc_capture": {
+      "start": 240.69646258503488,
+      "end": 241.76646258503487,
+      "loop": false
+    },
+    "kotc_capturing_opponents": {
+      "start": 241.81646258503488,
+      "end": 243.55337868480814,
+      "loop": false
+    },
+    "kotc_capturing_player": {
+      "start": 243.60337868480815,
+      "end": 245.30337868480814,
+      "loop": false
+    },
+    "kotc_contested": {
+      "start": 245.35337868480815,
+      "end": 245.68673469387844,
+      "loop": false
+    },
+    "kotc_pointscore": {
+      "start": 245.73673469387845,
+      "end": 247.98673469387845,
+      "loop": false
+    },
+    "kotc_roundend": {
+      "start": 248.03673469387846,
+      "end": 253.83673469387847,
+      "loop": false
+    },
+    "kotc_zonespawn": {
+      "start": 253.88673469387848,
+      "end": 254.70022675737056,
+      "loop": false
+    },
+    "ks_double_eggs_end": {
+      "start": 254.75022675737057,
+      "end": 257.47725623582863,
+      "loop": false
+    },
+    "ks_double_eggs_start": {
+      "start": 257.52725623582865,
+      "end": 260.4637414965996,
+      "loop": false
+    },
+    "ks_egg_shrink": {
+      "start": 260.5137414965996,
+      "end": 261.08185941043183,
+      "loop": false
+    },
+    "ks_overheal": {
+      "start": 261.13185941043184,
+      "end": 263.4737641723366,
+      "loop": false
+    },
+    "ks_reload": {
+      "start": 263.5237641723366,
+      "end": 266.40412698412797,
+      "loop": false
+    },
+    "melee_banHammer": {
+      "start": 266.454126984128,
+      "end": 267.52748299319825,
+      "loop": false
+    },
+    "melee_bearclaw_a": {
+      "start": 267.57748299319826,
+      "end": 268.82337868480823,
+      "loop": false
+    },
+    "melee_bearclaw_b": {
+      "start": 268.87337868480824,
+      "end": 269.652925170069,
+      "loop": false
+    },
+    "melee_boxingGlove_a": {
+      "start": 269.702925170069,
+      "end": 270.6431519274386,
+      "loop": false
+    },
+    "melee_boxingGlove_b": {
+      "start": 270.69315192743863,
+      "end": 271.2381632653071,
+      "loop": false
+    },
+    "melee_bus": {
+      "start": 271.2881632653071,
+      "end": 272.63349206349307,
+      "loop": false
+    },
+    "melee_carver": {
+      "start": 272.6834920634931,
+      "end": 273.80083900226856,
+      "loop": false
+    },
+    "melee_cracker": {
+      "start": 273.8508390022686,
+      "end": 275.01410430839104,
+      "loop": false
+    },
+    "melee_cup_a": {
+      "start": 275.06410430839105,
+      "end": 276.67054421768813,
+      "loop": false
+    },
+    "melee_cup_b": {
+      "start": 276.72054421768814,
+      "end": 278.61154195011443,
+      "loop": false
+    },
+    "melee_eggpan": {
+      "start": 278.66154195011444,
+      "end": 279.38287981859514,
+      "loop": false
+    },
+    "melee_elf_a": {
+      "start": 279.43287981859515,
+      "end": 280.33287981859513,
+      "loop": false
+    },
+    "melee_elf_b": {
+      "start": 280.38287981859514,
+      "end": 281.2828798185951,
+      "loop": false
+    },
+    "melee_fan": {
+      "start": 281.33287981859513,
+      "end": 282.83287981859513,
+      "loop": false
+    },
+    "melee_fish": {
+      "start": 282.88287981859514,
+      "end": 283.7531292517017,
+      "loop": false
+    },
+    "melee_frod": {
+      "start": 283.8031292517017,
+      "end": 284.19435374149765,
+      "loop": false
+    },
+    "melee_frostfall": {
+      "start": 284.24435374149766,
+      "end": 286.185918367348,
+      "loop": false
+    },
+    "melee_fryingpan": {
+      "start": 286.235918367348,
+      "end": 286.9572562358287,
+      "loop": false
+    },
+    "melee_fusion": {
+      "start": 287.0072562358287,
+      "end": 287.9598639455793,
+      "loop": false
+    },
+    "melee_gfish_a": {
+      "start": 288.0098639455793,
+      "end": 288.88011337868585,
+      "loop": false
+    },
+    "melee_gfish_b": {
+      "start": 288.93011337868586,
+      "end": 289.74448979591943,
+      "loop": false
+    },
+    "melee_hammer": {
+      "start": 289.79448979591945,
+      "end": 290.5626303854886,
+      "loop": false
+    },
+    "melee_harrison-alt": {
+      "start": 290.6126303854886,
+      "end": 291.285918367348,
+      "loop": false
+    },
+    "melee_harrison": {
+      "start": 291.33591836734803,
+      "end": 291.84494331065866,
+      "loop": false
+    },
+    "melee_infernal": {
+      "start": 291.8949433106587,
+      "end": 292.87573696145233,
+      "loop": false
+    },
+    "melee_kartbros_a": {
+      "start": 292.92573696145234,
+      "end": 293.92573696145234,
+      "loop": false
+    },
+    "melee_kartbros_b": {
+      "start": 293.97573696145236,
+      "end": 294.97573696145236,
+      "loop": false
+    },
+    "melee_keytar": {
+      "start": 295.02573696145237,
+      "end": 295.58392290249543,
+      "loop": false
+    },
+    "melee_magic": {
+      "start": 295.63392290249544,
+      "end": 296.751247165534,
+      "loop": false
+    },
+    "melee_mayan": {
+      "start": 296.801247165534,
+      "end": 297.64015873015984,
+      "loop": false
+    },
+    "melee_microphone": {
+      "start": 297.69015873015985,
+      "end": 298.73990929705326,
+      "loop": false
+    },
+    "melee_moai": {
+      "start": 298.78990929705327,
+      "end": 300.78990929705327,
+      "loop": false
+    },
+    "melee_nutcracker": {
+      "start": 300.8399092970533,
+      "end": 301.4108616780057,
+      "loop": false
+    },
+    "melee_pickleball": {
+      "start": 301.4608616780057,
+      "end": 301.6573922902506,
+      "loop": false
+    },
+    "melee_plunger": {
+      "start": 301.7073922902506,
+      "end": 302.04684807256353,
+      "loop": false
+    },
+    "melee_poolcue": {
+      "start": 302.09684807256355,
+      "end": 305.38451247165654,
+      "loop": false
+    },
+    "melee_properfish_a": {
+      "start": 305.43451247165655,
+      "end": 306.3047619047631,
+      "loop": false
+    },
+    "melee_properfish_b": {
+      "start": 306.3547619047631,
+      "end": 307.1691383219967,
+      "loop": false
+    },
+    "melee_racecar-melee-4": {
+      "start": 307.2191383219967,
+      "end": 308.2191383219967,
+      "loop": false
+    },
+    "melee_redSaber": {
+      "start": 308.2691383219967,
+      "end": 309.021904761906,
+      "loop": false
+    },
+    "melee_retro": {
+      "start": 309.071904761906,
+      "end": 309.311904761906,
+      "loop": false
+    },
+    "melee_rock": {
+      "start": 309.36190476190603,
+      "end": 310.13603174603304,
+      "loop": false
+    },
+    "melee_steambot": {
+      "start": 310.18603174603305,
+      "end": 310.79247165533013,
+      "loop": false
+    },
+    "melee_techno": {
+      "start": 310.84247165533014,
+      "end": 311.38784580499004,
+      "loop": false
+    },
+    "melee_valkyrie": {
+      "start": 311.43784580499005,
+      "end": 312.58643990929846,
+      "loop": false
+    },
+    "melee_whip": {
+      "start": 312.6364399092985,
+      "end": 313.2551473922917,
+      "loop": false
+    },
+    "melee_whisk_a": {
+      "start": 313.3051473922917,
+      "end": 313.4645124716568,
+      "loop": false
+    },
+    "melee_whisk_b": {
+      "start": 313.5145124716568,
+      "end": 313.65156462585185,
+      "loop": false
+    },
+    "melee_zombiehand": {
+      "start": 313.70156462585186,
+      "end": 314.40156462585185,
+      "loop": false
+    },
+    "mini-egg-game_chick": {
+      "start": 314.45156462585186,
+      "end": 314.8052607709766,
+      "loop": false
+    },
+    "mini-egg-game_chirponce": {
+      "start": 314.8552607709766,
+      "end": 314.95564625850494,
+      "loop": false
+    },
+    "mini-egg-game_shellburst": {
+      "start": 315.00564625850495,
+      "end": 315.38564625850495,
+      "loop": false
+    },
+    "mini-egg-game_shellhit": {
+      "start": 315.43564625850496,
+      "end": 315.6458730158746,
+      "loop": false
+    },
+    "mini-egg-game_shial": {
+      "start": 315.6958730158746,
+      "end": 317.26321995465014,
+      "loop": false
+    },
+    "mini-egg-game_victory": {
+      "start": 317.31321995465015,
+      "end": 320.76448979592,
+      "loop": false
+    },
+    "pickup": {
+      "start": 320.81448979592,
+      "end": 321.2143537414982,
+      "loop": false
+    },
+    "rooster": {
+      "start": 321.2643537414982,
+      "end": 323.6414965986411,
+      "loop": false
+    },
+    "shell_burst": {
+      "start": 323.6914965986411,
+      "end": 324.2661904761921,
+      "loop": false
+    },
+    "shellstreak_end": {
+      "start": 324.3161904761921,
+      "end": 326.3161904761921,
+      "loop": false
+    },
+    "shellstreak_start": {
+      "start": 326.3661904761921,
+      "end": 328.2661904761921,
+      "loop": false
+    },
+    "shield_hit": {
+      "start": 328.3161904761921,
+      "end": 328.5364625850356,
+      "loop": false
+    },
+    "sk_egg_grow": {
+      "start": 328.58646258503563,
+      "end": 329.17512471655493,
+      "loop": false
+    },
+    "ui_chicken": {
+      "start": 329.22512471655494,
+      "end": 329.85206349206516,
+      "loop": false
+    },
+    "ui_click": {
+      "start": 329.90206349206517,
+      "end": 330.0849206349223,
+      "loop": false
+    },
+    "ui_equip": {
+      "start": 330.1349206349223,
+      "end": 330.37002267573865,
+      "loop": false
+    },
+    "ui_onchange": {
+      "start": 330.42002267573866,
+      "end": 330.68124716553456,
+      "loop": false
+    },
+    "ui_playconfirm": {
+      "start": 330.73124716553457,
+      "end": 331.01859410431007,
+      "loop": false
+    },
+    "ui_popupclose": {
+      "start": 331.0685941043101,
+      "end": 331.3820634920652,
+      "loop": false
+    },
+    "ui_popupopen": {
+      "start": 331.4320634920652,
+      "end": 331.7455328798203,
+      "loop": false
+    },
+    "ui_reset": {
+      "start": 331.7955328798203,
+      "end": 332.1873696145142,
+      "loop": false
+    },
+    "ui_toggletab": {
+      "start": 332.2373696145142,
+      "end": 332.5247165532897,
+      "loop": false
+    },
+    "weapon_swap": {
+      "start": 332.5747165532897,
+      "end": 333.64204081632823,
+      "loop": false
+    }
+  }
+}
