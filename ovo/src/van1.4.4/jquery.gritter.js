@@ -166,8 +166,20 @@
 				this._custom_timer = time_alive;
 			}
 			
-			var image_str = (image !== '') ? '<img src="' + image + '" class="gritter-image" />' : '',
-				class_name = (image !== '') ? 'gritter-with-image' : 'gritter-without-image';
+			var image_url = null;
+			if (typeof image === 'string' && image !== '') {
+				var image_link = document.createElement('a');
+				var base_link = document.createElement('a');
+				image_link.href = image;
+				base_link.href = document.baseURI;
+				if ((image_link.protocol === 'http:' || image_link.protocol === 'https:') &&
+					image_link.origin === base_link.origin &&
+					!image_link.username && !image_link.password) {
+					image_url = image_link.href;
+				}
+			}
+			var image_str = (image_url !== null) ? '<span class="gritter-image-placeholder"></span>' : '',
+				class_name = (image_url !== null) ? 'gritter-with-image' : 'gritter-without-image';
 			
 			// String replacements on the template
 			if(title){
@@ -187,6 +199,13 @@
 			}
 
 			$('#gritter-notice-wrapper').addClass(position).append(tmp);
+			if (image_url !== null) {
+				var image_element = document.createElement('img');
+				image_element.className = 'gritter-image';
+				image_element.crossOrigin = 'anonymous';
+				image_element.src = image_url;
+				$('#gritter-item-' + number + ' .gritter-image-placeholder').replaceWith(image_element);
+			}
 			
 			var item = $('#gritter-item-' + number);
 			
